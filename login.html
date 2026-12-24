@@ -23,7 +23,8 @@
         </div>
         <button class="btn btn-primary" id="btn" type="submit">Giriş yap</button>
       </form>
-      <div class="msg" id="msg"></div>
+      <button class="btn btn-ghost" id="recover" type="button">Şifremi unuttum</button>
+      <div class="msg" id="msg" role="status"></div>
       <div class="auth-foot">Hesabın yok mu? <a href="/signup.html">Kayıt ol</a></div>
     </div>
   </div>
@@ -36,19 +37,65 @@
     var btn = document.getElementById("btn");
     function show(t, k) { msg.className = "msg show " + (k || "error"); msg.textContent = t; }
 
+    const email = document.getElementById("email");
+    const password = document.getElementById("password");
+    const recover = document.getElementById("recover");
+    const params = new URLSearchParams(location.hash.slice(1));
+    const setup = ["invite", "recovery"].includes(params.get("type")) && params.has("access_token");
+    let setupAccount;
+    if (setup) {
+      btn.disabled = true;
+      document.querySelector("h1").textContent = "Şifre belirle";
+      document.querySelector(".sub").textContent = "Bağlantı doğrulanıyor…";
+      email.disabled = true;
+      password.autocomplete = "new-password";
+      password.minLength = 8;
+      password.placeholder = "En az 8 karakter";
+      recover.hidden = true;
+      recover.style.display = "none";
+      btn.textContent = "Şifreyi kaydet";
+      const foot = document.querySelector(".auth-foot");
+      foot.innerHTML = '<a href="/login.html">Giriş sayfasına dön</a>';
+    }
+    recover.onclick = async () => {
+      if (!email.reportValidity()) return;
+      recover.disabled = true;
+      try {
+        const client = await RMAuth.getClient();
+        const result = await client.auth.resetPasswordForEmail(email.value.trim(), {
+          redirectTo: location.origin + "/login.html"
+        });
+        if (result.error) throw result.error;
+        show("Kayıtlı bir hesap varsa şifre yenileme bağlantısı e-postanıza gönderilecek.", "ok");
+      } catch {
+        show("Bağlantı gönderilemedi. Biraz sonra tekrar deneyin.");
+      } finally { recover.disabled = false; }
+    };
+
     async function dispatch() {
       try {
         var r = await RMAuth.authedFetch("/.netlify/functions/restaurants");
+        if (!r.ok) throw new Error();
         var d = await r.json();
         if (d && d.restaurant) location.href = PANEL;
         else location.href = ONBOARD;
-      } catch (e) { location.href = ONBOARD; }
+      } catch (e) { location.href = PANEL; }
     }
 
     document.getElementById("form").addEventListener("submit", async function (e) {
       e.preventDefault();
       btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
       try {
+        if (setup) {
+          const client = await RMAuth.getClient();
+          const session = await RMAuth.getSession();
+          if (!session || session.user.id !== setupAccount) throw new Error("Oturum değişti. Yeni bağlantı isteyin.");
+          const result = await client.auth.updateUser({password:password.value});
+          if (result.error) throw result.error;
+          password.value = "";
+          await dispatch();
+          return;
+        }
         var res = await RMAuth.signIn(
           document.getElementById("email").value.trim(),
           document.getElementById("password").value
@@ -57,12 +104,31 @@
         await dispatch();
       } catch (err) {
         show((err && err.message) || "Giriş başarısız.");
-        btn.disabled = false; btn.textContent = "Giriş yap";
+        btn.disabled = false; btn.textContent = setup ? "Şifreyi kaydet" : "Giriş yap";
       }
     });
 
-    // Zaten girişliyse doğrudan yönlendir.
-    RMAuth.getSession().then(function (s) { if (s) dispatch(); }).catch(function () {});
+    (async () => {
+      try {
+        const session = await RMAuth.getSession();
+        if (params.has("error") || params.has("error_code")) {
+          history.replaceState(null, "", location.pathname);
+          show("Bağlantı geçersiz veya süresi dolmuş. Şifremi unuttum ile yeni bağlantı isteyin.");
+          return;
+        }
+        if (!setup) {
+          if (session) await dispatch();
+          return;
+        }
+        if (!session || session.access_token !== params.get("access_token")) throw new Error();
+        setupAccount = session.user.id;
+        email.value = session.user.email;
+        document.querySelector(".sub").textContent = "Panele giriş için en az 8 karakterli bir şifre seçin.";
+        btn.disabled = false;
+      } catch {
+        show(setup ? "Bağlantı doğrulanamadı. Giriş sayfasından yeni bağlantı isteyin." : "Oturum kontrol edilemedi.");
+      }
+    })();
   </script>
 </body>
 </html>
