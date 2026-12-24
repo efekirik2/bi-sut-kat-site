@@ -405,6 +405,8 @@
   <script defer src="/assets/menu-code.js"></script>
   <link rel="stylesheet" href="/assets/sage.css">
   <script src="/assets/service.js"></script>
+  <script src="/assets/operations.js"></script>
+  <link rel="stylesheet" href="/assets/operations.css">
 </head>
 <body>
   <div id="login-gate">
@@ -427,10 +429,13 @@
         <button class="nav-item active" data-view="home" onclick="showView('home')"><span class="ic">📊</span> Ana Sayfa</button>
         <div class="nav-section">Restoran</div>
         <button class="nav-item" data-view="tables" onclick="showView('tables')"><span class="ic">🍽️</span> Masalar</button>
+        <button class="nav-item" data-view="queue" onclick="showView('queue')"><span class="ic">◉</span> Talepler <b id="waiting">0</b></button>
         <button class="nav-item" data-view="kitchen" onclick="showView('kitchen')"><span class="ic">◷</span> Mutfak</button>
         <button class="nav-item" data-view="menu" onclick="showView('menu')"><span class="ic">📝</span> Menü Düzenle</button>
         <button class="nav-item" data-view="photos" onclick="showView('photos')"><span class="ic">🖼️</span> Site Fotoğrafları</button>
-        <div class="nav-section">Ayarlar</div>
+        <div class="nav-section">İşletme</div>
+        <button hidden data-owner class="nav-item" data-view="inventory" onclick="showView('inventory')"><span class="ic">▤</span> Stok</button>
+        <button hidden data-owner class="nav-item" data-view="expenses" onclick="showView('expenses')"><span class="ic">₺</span> Giderler</button>
         <button class="nav-item" data-view="report" onclick="showView('report')"><span class="ic">📊</span> Rapor</button>
         <div class="nav-section">Diğer</div>
         <button class="nav-item" onclick="openMenuCode()"><span class="ic">▦</span> QR Kod ve Paylaşım</button>
@@ -442,6 +447,40 @@
       <div class="sidebar-backdrop" id="sb-backdrop" onclick="toggleSidebar()"></div>
       <main class="main">
     <div class="wrap">
+      <button id="queue-link" hidden onclick="showView('queue')" aria-live="polite"></button>
+      <div id="view-queue" style="display:none">
+        <div class="page-head"><div><h1>Masa talepleri</h1><p class="subtitle" id="queue-info">Kontrol ediliyor…</p></div>
+        <button class="btn btn-outline" onclick="refreshQueue()">Yenile</button></div>
+        <div id="request-list"></div>
+      </div>
+      <div id="view-inventory" style="display:none">
+        <div class="page-head"><div><h1>Stok takibi</h1><p class="subtitle" id="stock-summary"></p></div>
+        <button class="btn btn-outline" onclick="loadStock()">Yenile</button></div>
+        <section class="service-box"><h2>Stok sayımı</h2>
+          <p>Mevcut toplam adedi girin. Aynı isimdeki ürünler ortak stok kullanır. Takipteki ürünler sipariş onayında düşer, açık adisyondan silinirse geri eklenir.</p>
+          <form id="stock-form" class="tools">
+            <label>Menü ürünü<select id="inventory-name" required></select></label>
+            <label>Mevcut adet<input id="quantity" type="number" min="0" max="1000000" required></label>
+            <label>Uyarı eşiği<input id="minimum" type="number" value="5" min="0" max="1000000" required></label>
+            <button class="btn btn-primary">Sayımı kaydet</button>
+          </form>
+        </section>
+        <section class="service-box"><h2>Takip edilen ürünler</h2><div id="stock-list"></div></section>
+      </div>
+      <div id="view-expenses" style="display:none">
+        <div class="page-head"><div><h1>Giderler</h1><p class="subtitle">Seçilen ayın toplamı</p><h2 id="expense-total"></h2></div>
+          <input aria-label="Gider ayı" class="report-date" type="month" id="expense-month"></div>
+        <section class="service-box"><h2>Gider ekle</h2>
+          <form id="expense-form" class="tools">
+            <label>Tarih<input type="date" id="expense-date" required></label>
+            <label>Kategori<select id="expense-category"><option>Gıda</option><option>İçecek</option><option>Personel</option><option>Kira</option><option>Faturalar</option><option>Bakım</option><option>Diğer</option></select></label>
+            <label>Tutar (₺)<input id="expense-amount" type="number" min="0.01" step="0.01" max="999999999" required></label>
+            <label>Açıklama<input id="expense-note" maxlength="160"></label>
+            <button class="btn btn-primary">Gider ekle</button>
+          </form>
+        </section>
+        <section class="service-box"><h2>Ayın harcamaları</h2><div id="expense-list"></div></section>
+      </div>
       <div id="view-home">
         <div class="page-head">
           <div>
@@ -720,6 +759,7 @@
         lastTables = await res.json();
         renderGrid(lastTables);
         serviceBoard();
+        refreshQueue();
         renderHome();
         if (document.getElementById("overlay").classList.contains("open")) refreshOrderPanel();
       } catch (e) { field("k-sync").textContent="Bağlantı kesildi. Liste güncel olmayabilir."; console.error(e); showToast("Hata: " + e.message); }
@@ -900,6 +940,7 @@
 
     /* ---- Görünüm değiştirme (Masalar / Menü) ---- */
     function showView(v) {
+      operationsView(v);
       field("view-kitchen").style.display = v === "kitchen" ? "block" : "none";
       document.getElementById("view-home").style.display = v === "home" ? "block" : "none";
       document.getElementById("view-tables").style.display = v === "tables" ? "block" : "none";
@@ -1293,25 +1334,24 @@
       renderCart();
     }
 
+    let sendingCart=false, cartAttempt;
     async function confirmCart() {
-      if (!cart.length) { showToast("Sepet boş"); return; }
-      if (!currentTableId) return;
-      var toSend = cart.slice();
+      if (!cart.length || !currentTableId || sendingCart) return;
+      const table=currentTableId, items=cart.map(i=>({...i}));
+      const signature=JSON.stringify({table,items});
+      if(cartAttempt?.signature!==signature)cartAttempt={signature,id:crypto.randomUUID()};
+      sendingCart=true;
+      field("overlay").inert=true;
       try {
-        var headers = await authHeaders();
-        for (var i = 0; i < toSend.length; i++) {
-          var it = toSend[i];
-          var res = await panelFetch(API + "order-items", {
-            method: "POST", headers: headers,
-            body: JSON.stringify({ table_id: currentTableId, name: it.name, price: it.price, quantity: it.quantity }),
-          });
-          if (!res.ok) throw new Error(await serverError(res, "Sipariş gönderilemedi"));
-        }
-        cart = [];
+        const result=await operation("staff",{table,items,id:cartAttempt.id});
+        if(result.state!=="approved")throw new Error("Sipariş kaydedilemedi.");
+        cartAttempt=null;
+        cart=[];
         renderCart();
         showToast("Sipariş onaylandı ve mutfağa gönderildi ✓");
         fetchTables();
-      } catch (e) { showToast("Hata: " + e.message); }
+      } catch(e){showToast(e.message);}
+      finally {sendingCart=false;field("overlay").inert=false;}
     }
 
     /* ---- Yazdırma (tarayıcı / fiş yazıcısı) ---- */
@@ -1578,6 +1618,7 @@
         if (stopped) return;
         if (!data.restaurant) return location.replace("/onboarding.html");
         restaurant = data.restaurant;
+        setupOperations(data.role);
         document.getElementById("public-menu").href = "/r/" + encodeURIComponent(restaurant.slug);
         document.title = restaurant.name + " · Yönetim";
         document.getElementById("restaurant-name").textContent = restaurant.name;
@@ -1588,6 +1629,7 @@
   </script>
   <dialog id="menu-code" aria-labelledby="code-name">
     <form method="dialog"><button class="btn btn-outline">Kapat</button></form>
+    <select id="code-table" aria-label="QR kod için masa seçin"></select>
     <h2 id="code-name"></h2>
     <p>Menüyü görmek için QR kodu okutun</p>
     <canvas aria-label="Menü QR kodu"></canvas>

@@ -19,14 +19,22 @@ function drawMenuCode(canvas, url) {
 }
 
 function openMenuCode() {
+  const picker=document.getElementById("code-table");
+  picker.replaceChildren(new Option("Genel menü · sipariş kapalı",""));
+  for(const t of lastTables) if(t.qr_key) picker.add(new Option("Masa · "+t.name,t.id));
+  picker.onchange=()=>updateMenuCode(lastTables.find(t=>t.id===picker.value));
+  updateMenuCode();
+  document.getElementById("menu-code").showModal();
+}
+function updateMenuCode(table) {
   const dialog = document.getElementById("menu-code");
-  const url = new URL("/r/" + encodeURIComponent(restaurant.slug), location.origin).href;
+  const url = new URL("/r/" + encodeURIComponent(restaurant.slug), location.origin).href + (table ? "#masa="+table.qr_key : "");
   const canvas = dialog.querySelector("canvas");
   const field = dialog.querySelector("input");
   const message = dialog.querySelector("[role=status]");
   const local = ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
   field.value = url;
-  dialog.querySelector("h2").textContent = restaurant.name;
+  dialog.querySelector("h2").textContent = restaurant.name + (table ? " · "+table.name : "");
   dialog.querySelector("a").href = url;
   dialog.querySelector("small").hidden = !local;
   message.textContent = "";
@@ -43,9 +51,9 @@ function openMenuCode() {
   dialog.querySelector("[data-download]").onclick = () => {
     const link = document.createElement("a");
     link.href = canvas.toDataURL("image/png");
-    link.download = restaurant.slug + "-menu.png";
+    link.download = restaurant.slug + (table ? "-"+table.name : "") + "-menu.png";
     link.click();
   };
   dialog.querySelector("[data-print]").onclick = () => window.print();
-  dialog.showModal();
+
 }

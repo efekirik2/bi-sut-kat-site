@@ -1,0 +1,38 @@
+const {PGlite}=require("@electric-sql/pglite");
+const fs=require("node:fs"),assert=require("node:assert/strict");
+(async()=>{
+ const db=new PGlite();
+ for(const name of ["schema","menu-schema","tables-order","payment-method","menu-photos-migration","order-extras","multitenant-schema","service"])
+   await db.exec(fs.readFileSync("supabase/"+name+".sql","utf8"));
+ const one=async sql=>(await db.query(sql)).rows[0];
+ const {id:r}=await one("select id from restaurants");
+ const {id:t}=await one("insert into tables(restaurant_id,name) values ('"+r+"','A1') returning id");
+ const uuid=()=>crypto.randomUUID();
+ const items=[{name:"Çay",quantity:2,price:25}];
+ const call=async(id,action,rid=r,cart=items)=>(await db.query("select handle_ticket($1,$2,$3,$4,$5,$6) as result",[rid,t,id,action,JSON.stringify(cart),"not"])).rows[0].result;
+ await db.query("insert into inventory values ($1,'Çay',3,1)",[r]);
+ const id=uuid(),stock=async()=> (await one("select quantity from inventory")).quantity;
+ assert.equal(await call(id,"order"),"pending");
+ assert.equal(await stock(),3);
+ assert.equal(await call(id,"approved",uuid()),"missing");
+ assert.equal(await call(id,"approved"),"approved");
+ assert.equal(await call(id,"approved"),"approved");
+ assert.equal(await stock(),1);
+ await assert.rejects(call(uuid(),"staff",r,[{name:"A",quantity:1,price:1},...items]),/low_stock/);
+ assert.equal((await one("select count(*)::int n from order_items")).n,1);
+ const waiter=uuid();
+ assert.equal(await call(waiter,"waiter"),"pending");
+ assert.equal(await call(uuid(),"waiter"),"busy");
+ assert.equal(await call(waiter,"approved"),"approved");
+ await db.exec("delete from order_items");
+ assert.equal(await stock(),3);
+ await db.exec("update table_requests set created_at=now()-interval '20 seconds'");
+ const declined=uuid();
+ assert.equal(await call(declined,"order"),"pending");
+ assert.equal(await call(declined,"rejected"),"rejected");
+ assert.equal(await stock(),3);
+ await db.query("insert into expenses(id,restaurant_id,spent_on,category,amount) values ($1,$2,current_date,'Gıda',22.75)",[uuid(),r]);
+ assert.equal((await one("select sum(amount) as total from expenses")).total,"22.75");
+ console.log("PASS requests, dedup, isolation, approval, rejection, waiter, inventory, rollback, expenses");
+ await db.close();
+})().catch(e=>{console.error(e.message,e.position,e.where);process.exitCode=1});

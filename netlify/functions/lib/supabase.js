@@ -122,7 +122,8 @@ function wrap(handler) {
     try {
       return await handler(event, context);
     } catch (err) {
-      return json(500, { error: String((err && err.message) || err) });
+      if (String(err.message).includes("low_stock")) return json(409,{error:"Stok yetersiz. Sipariş kaydedilmedi."});
+      return json(500, { error: "Sunucu işlemi tamamlanamadı." });
     }
   };
 }

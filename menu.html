@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/assets/menu.css">
   <script defer src="/assets/menu.js"></script>
   <link rel="stylesheet" href="/assets/sage.css">
+  <script defer src="/assets/guest.js"></script>
+  <link rel="stylesheet" href="/assets/operations.css">
 </head>
 <body>
   <header>
@@ -17,6 +19,11 @@
       <h1></h1>
     </div>
   </header>
+  <section id="table-service" class="wrap" hidden>
+    <div><b id="table-label">Masa kontrol ediliyor…</b><button id="waiter-send" hidden>Garson çağır</button></div>
+    <p id="waiter-status" role="status"></p>
+    <p id="order-status" role="status"></p>
+  </section>
   <div id="tools" hidden>
     <div class="wrap">
       <input type="search" id="search" aria-label="Menüde ara" placeholder="Menüde ara">
@@ -32,9 +39,14 @@
   <dialog id="choices" aria-labelledby="choices-title">
     <form method="dialog"><button>Kapat</button></form>
     <h2 id="choices-title">Seçtiklerim</h2>
-    <p>Bu listeyi garsona gösterebilirsiniz. Sipariş mutfağa gönderilmez.</p>
+    <p id="order-help">Bu listeyi garsona gösterebilirsiniz. Sipariş mutfağa gönderilmez.</p>
     <div id="chosen-items"></div>
     <strong id="chosen-total" aria-live="polite"></strong>
+    <div id="submit-order" hidden>
+      <label>Sipariş notu<input id="order-note" maxlength="160" placeholder="Örn. Soğansız olsun"></label>
+      <button id="order-send">Siparişi onaya gönder</button>
+      <p id="send-feedback" role="status"></p>
+    </div>
   </dialog>
 </body>
 </html>

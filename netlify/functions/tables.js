@@ -3,7 +3,7 @@ const { sb, withRestaurant, json } = require("./lib/supabase");
 exports.handler = withRestaurant(async (event, rid) => {
 
   if (event.httpMethod === "GET") {
-    const sel = "restaurant_id=eq." + rid + "&orders.restaurant_id=eq." + rid + "&orders.order_items.restaurant_id=eq." + rid + "&select=id,name,created_at,orders(id,opened_at,order_items(id,name,price,quantity,note))&orders.status=eq.open";
+    const sel = "restaurant_id=eq." + rid + "&orders.restaurant_id=eq." + rid + "&orders.order_items.restaurant_id=eq." + rid + "&select=id,qr_key,name,created_at,orders(id,opened_at,order_items(id,name,price,quantity,note))&orders.status=eq.open";
     let rows;
     try {
       // position kolonu varsa ona göre sırala
@@ -18,6 +18,7 @@ exports.handler = withRestaurant(async (event, rid) => {
       const total = items.reduce((sum, i) => sum + Number(i.price) * i.quantity, 0);
       return {
         id: t.id,
+        qr_key: t.qr_key,
         name: t.name,
         opened_at: order?.opened_at || null,
         order_id: order ? order.id : null,

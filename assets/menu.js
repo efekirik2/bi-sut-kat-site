@@ -112,7 +112,7 @@ function unitPrice(value) {
   return Math.round(Number(n.replace(",","."))*100);
 }
 function changeChoice(item,cost,delta) {
-  const key=JSON.stringify([item.name,cost,item.desc||""]);
+  const key=item.id || JSON.stringify([item.name,cost,item.desc||""]);
   const qty=(choices.get(key)?.qty||0)+delta;
   if(qty>0) choices.set(key,{item,cost,qty});
   else choices.delete(key);
