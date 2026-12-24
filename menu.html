@@ -6,6 +6,7 @@
   <title>Menü</title>
   <link rel="stylesheet" href="/assets/menu.css">
   <script defer src="/assets/menu.js"></script>
+  <link rel="stylesheet" href="/assets/sage.css">
 </head>
 <body>
   <header>
@@ -27,5 +28,13 @@
     <button id="retry" hidden>Tekrar dene</button>
     <div id="groups"></div>
   </main>
+  <button id="selection" hidden></button>
+  <dialog id="choices" aria-labelledby="choices-title">
+    <form method="dialog"><button>Kapat</button></form>
+    <h2 id="choices-title">Seçtiklerim</h2>
+    <p>Bu listeyi garsona gösterebilirsiniz. Sipariş mutfağa gönderilmez.</p>
+    <div id="chosen-items"></div>
+    <strong id="chosen-total" aria-live="polite"></strong>
+  </dialog>
 </body>
 </html>

@@ -11,18 +11,25 @@ exports.handler = withRestaurant(async (event, rid) => {
     (q.from ? "&closed_at=gte." + encodeURIComponent(q.from) : "") +
     (q.to ? "&closed_at=lt." + encodeURIComponent(q.to) : "");
 
-  // Kademeli fallback: yeni kolonlar (discount, customer) yoksa onlarsız,
-  // payment_method da yoksa en sade haliyle çek.
-  let rows;
-  try {
-    rows = await sb("/orders?select=total,closed_at,payment_method,discount,customer,tables(name)" + filter);
-  } catch (e) {
-    try {
-      rows = await sb("/orders?select=total,closed_at,payment_method,tables(name)" + filter);
-    } catch (e2) {
-      rows = await sb("/orders?select=total,closed_at,tables(name)" + filter);
+  const detail = q.detail === "1";
+  const items = detail ? ",order_items(name,quantity,price)&order_items.restaurant_id=eq." + rid : "";
+  const path = "/orders?select=id,total,closed_at,payment_method,discount,customer,tables(name)" + items + filter.replace("closed_at.desc", "closed_at.desc,id.desc");
+  const rows = [];
+  for (let offset = 0; ; offset += 500) {
+    const page = await sb(path + "&limit=500&offset=" + offset);
+    rows.push(...page);
+    if (page.length < 500) break;
+  }
+  const sales = new Map();
+  for (const row of rows) {
+    for (const item of row.order_items || []) {
+      const p = sales.get(item.name) || { name: item.name, quantity: 0, amount: 0 };
+      p.quantity += Number(item.quantity);
+      p.amount += Number(item.quantity) * Number(item.price);
+      sales.set(item.name, p);
     }
   }
+  const products = [...sales.values()].sort((a,b) => b.quantity-a.quantity || b.amount-a.amount);
 
   const bills = (rows || []).map((o) => ({
     table: o.tables ? o.tables.name : "—",
@@ -43,5 +50,5 @@ exports.handler = withRestaurant(async (event, rid) => {
     else if (m) byMethod.diger += b.total;
     else byMethod.belirsiz += b.total;
   });
-  return json(200, { count: bills.length, total: total, discountTotal: discountTotal, byMethod: byMethod, bills: bills });
+  return json(200, { count: bills.length, total: total, discountTotal: discountTotal, byMethod, bills, products });
 });

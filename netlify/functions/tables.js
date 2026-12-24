@@ -19,6 +19,7 @@ exports.handler = withRestaurant(async (event, rid) => {
       return {
         id: t.id,
         name: t.name,
+        opened_at: order?.opened_at || null,
         order_id: order ? order.id : null,
         items,
         total,

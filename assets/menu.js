@@ -45,7 +45,16 @@ function render() {
       info.append(element("h3",item.name));
       if (item.desc) info.append(element("p",item.desc));
       const price = String(item.price ?? "").trim();
-      row.append(info,element("strong", /^\d+([.,]\d+)?$/.test(price) ? price+" ₺" : price));
+      const cost = unitPrice(price);
+      const side = element("aside");
+      side.append(element("strong", cost === null ? price : lira(cost)));
+      if (cost !== null) {
+        const add = element("button","+ Ekle");
+        add.setAttribute("aria-label",item.name+" ekle");
+        add.onclick = () => changeChoice(item,cost,1);
+        side.append(add);
+      }
+      row.append(info,side);
       list.append(row);
     }
     if (!list.childElementCount) return;
@@ -90,5 +99,45 @@ async function load() {
     byId("retry").hidden = false;
     byId("retry").onclick = () => location.reload();
   }
+}
+const choices = new Map();
+const tray = byId("selection");
+const modal = byId("choices");
+tray.onclick = () => modal.showModal();
+const lira = cents => (cents/100).toLocaleString("tr-TR",{style:"currency",currency:"TRY",minimumFractionDigits:0,maximumFractionDigits:2});
+function unitPrice(value) {
+  let n = value.replace(/\s/g,"").replace(/^(?:₺|TL)|(?:₺|TL)$/gi,"");
+  if (/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(n)) n=n.replaceAll(".","");
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(n)) return null;
+  return Math.round(Number(n.replace(",","."))*100);
+}
+function changeChoice(item,cost,delta) {
+  const key=JSON.stringify([item.name,cost,item.desc||""]);
+  const qty=(choices.get(key)?.qty||0)+delta;
+  if(qty>0) choices.set(key,{item,cost,qty});
+  else choices.delete(key);
+  const list=byId("chosen-items");
+  list.replaceChildren();
+  let count=0,total=0;
+  for(const entry of choices.values()){
+    count+=entry.qty;
+    total+=entry.qty*entry.cost;
+    const line=element("div");
+    const info=element("span",entry.item.name);
+    info.append(element("small",lira(entry.cost*entry.qty)));
+    line.append(info);
+    for(const step of [-1,1]){
+      const btn=element("button",step<0?"−":"+");
+      btn.setAttribute("aria-label",entry.item.name+(step<0?" azalt":" artır"));
+      btn.onclick=()=>changeChoice(entry.item,entry.cost,step);
+      if(step>0)line.append(element("b",entry.qty));
+      line.append(btn);
+    }
+    list.append(line);
+  }
+  byId("chosen-total").textContent="Toplam "+lira(total);
+  tray.hidden=!count;
+  tray.textContent="Seçtiklerim ("+count+")  ·  "+lira(total);
+  if(!count && modal.open) modal.close();
 }
 load();
