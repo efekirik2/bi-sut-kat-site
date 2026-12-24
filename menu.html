@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Menü</title>
+  <link rel="stylesheet" href="/assets/menu.css">
+  <script defer src="/assets/menu.js"></script>
+</head>
+<body>
+  <header>
+    <img id="cover" alt="" hidden>
+    <div class="wrap">
+      <img id="logo" alt="" hidden>
+      <small>MENÜ</small>
+      <h1></h1>
+    </div>
+  </header>
+  <div id="tools" hidden>
+    <div class="wrap">
+      <input type="search" id="search" aria-label="Menüde ara" placeholder="Menüde ara">
+      <nav aria-label="Kategoriler"></nav>
+    </div>
+  </div>
+  <main class="wrap">
+    <p id="status" role="status">Menü yükleniyor…</p>
+    <button id="retry" hidden>Tekrar dene</button>
+    <div id="groups"></div>
+  </main>
+</body>
+</html>

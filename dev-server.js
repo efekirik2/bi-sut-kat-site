@@ -2,8 +2,7 @@
 // Çalıştır:  node --env-file=.env dev-server.js
 // Sonra:     http://localhost:8888/admin/masalar.html
 //
-// Bu sunucu SADECE yereldir. Netlify Functions'ı taklit eder ve auth kapısını
-// geçmek için sahte bir "giriş yapmış kullanıcı" enjekte eder (yalnızca yerelde).
+// Panel, yerelde de gerçek Supabase oturumu kullanır.
 
 const http = require("http");
 const fs = require("fs");
@@ -53,9 +52,7 @@ const server = http.createServer(async (req, res) => {
       const qs = {};
       url.searchParams.forEach((v, k) => (qs[k] = v));
       const event = { httpMethod: req.method, headers: req.headers, body: body || null, queryStringParameters: qs };
-      // YEREL: auth kapısını geçmek için sahte kullanıcı (sadece dev sunucusunda)
-      const context = { clientContext: { user: { sub: "local-dev", email: "dev@local" } } };
-      const result = await mod.handler(event, context);
+      const result = await mod.handler(event, {});
       res.writeHead(result.statusCode || 200, result.headers || { "Content-Type": "application/json" });
       return res.end(result.body || "");
     } catch (e) {
@@ -66,8 +63,9 @@ const server = http.createServer(async (req, res) => {
 
   // --- Statik dosyalar ---
   let rel = pathname === "/" ? "/index.html" : pathname;
+  if (/^\/r\/[a-z0-9-]+\/?$/.test(pathname)) rel = "/menu.html";
   let filePath = path.join(ROOT, rel);
-  if (!filePath.startsWith(ROOT)) { res.writeHead(403); return res.end("Yasak"); }
+  if (!filePath.startsWith(ROOT + path.sep) || path.relative(ROOT, filePath).split(path.sep).some(part => part.startsWith("."))) { res.writeHead(403); return res.end("Yasak"); }
   if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
     filePath = path.join(filePath, "index.html");
   }

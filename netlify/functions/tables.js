@@ -1,11 +1,9 @@
-const { sb, requireUser, json, wrap } = require("./lib/supabase");
+const { sb, withRestaurant, json } = require("./lib/supabase");
 
-exports.handler = wrap(async (event, context) => {
-  const user = requireUser(context);
-  if (!user) return json(401, { error: "Giriş yapmanız gerekiyor." });
+exports.handler = withRestaurant(async (event, rid) => {
 
   if (event.httpMethod === "GET") {
-    const sel = "select=id,name,created_at,orders(id,opened_at,order_items(id,name,price,quantity,note))&orders.status=eq.open";
+    const sel = "restaurant_id=eq." + rid + "&orders.restaurant_id=eq." + rid + "&orders.order_items.restaurant_id=eq." + rid + "&select=id,name,created_at,orders(id,opened_at,order_items(id,name,price,quantity,note))&orders.status=eq.open";
     let rows;
     try {
       // position kolonu varsa ona göre sırala
@@ -36,7 +34,7 @@ exports.handler = wrap(async (event, context) => {
     const [created] = await sb("/tables", {
       method: "POST",
       headers: { Prefer: "return=representation" },
-      body: JSON.stringify([{ name }]),
+      body: JSON.stringify([{ name, restaurant_id: rid }]),
     });
     return json(201, created);
   }
@@ -46,7 +44,9 @@ exports.handler = wrap(async (event, context) => {
     if (!Array.isArray(body.order) || !body.order.length) {
       return json(400, { error: "order dizisi gerekli." });
     }
-    // Masaların sırasını (position) gelen id dizisine göre günceller.
+    const owned = await sb("/tables?restaurant_id=eq." + rid + "&select=id");
+    const ids = new Set(owned.map(t => t.id));
+    if (!body.order.every(id => ids.has(id))) return json(403, { error: "Geçersiz masa." });
     await sb("/rpc/reorder_tables", {
       method: "POST",
       body: JSON.stringify({ ids: body.order }),
@@ -58,7 +58,7 @@ exports.handler = wrap(async (event, context) => {
     const id = event.queryStringParameters && event.queryStringParameters.id;
     if (!id) return json(400, { error: "id gerekli." });
     // Masa silinince açık/kapalı siparişleri ve satırları cascade ile gider.
-    await sb("/tables?id=eq." + id, { method: "DELETE" });
+    await sb("/tables?restaurant_id=eq." + rid + "&id=eq." + encodeURIComponent(id), { method: "DELETE" });
     return json(200, { ok: true });
   }
 

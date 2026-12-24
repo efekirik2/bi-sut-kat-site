@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Restoranını kur · restaurantmenü</title>
+  <link rel="stylesheet" href="/assets/platform.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand-mark"><span class="dot"></span> restaurantmenü</div>
+      <h1>Restoranını kur</h1>
+      <p class="sub">Menünün yayınlanacağı restoran bilgisi. Sonradan değiştirebilirsin.</p>
+      <form id="form">
+        <div class="field">
+          <label for="name">Restoran adı</label>
+          <input id="name" type="text" required placeholder="Örn. Deniz Restoran" />
+        </div>
+        <div class="field">
+          <label for="slug">Menü adresi</label>
+          <input id="slug" type="text" placeholder="deniz-restoran" />
+          <div class="hint slug-preview" aria-live="polite">Menü önizlemesi: <b id="slugPrev">…</b><br>Adresi boş bırakırsan restoran adından oluşturulur. Adres doluysa sonuna sayı eklenir.</div>
+        </div>
+        <button class="btn btn-primary" id="btn" type="submit">Oluştur ve devam et</button>
+      </form>
+      <div class="msg" id="msg"></div>
+      <div class="auth-foot"><a href="#" id="logout">Çıkış yap</a></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/assets/slug.js"></script>
+  <script src="/assets/auth.js"></script>
+  <script>
+    var PANEL = "/admin/masalar.html";
+    var ORIGIN = location.origin;
+    var msg = document.getElementById("msg");
+    var btn = document.getElementById("btn");
+    var nameEl = document.getElementById("name");
+    var slugEl = document.getElementById("slug");
+    var slugPrev = document.getElementById("slugPrev");
+    function show(t, k) { msg.className = "msg show " + (k || "error"); msg.textContent = t; }
+
+    function refreshPreview() {
+      var requested = slugEl.value.trim();
+      var s = slugify(requested || nameEl.value);
+      slugEl.setCustomValidity(requested && !s ? "Adres harf veya rakam içermeli." : "");
+      if (requested && !s) {
+        slugPrev.textContent = "Geçersiz adres";
+        return;
+      }
+      s = s || "restoran";
+      slugPrev.textContent = ORIGIN + "/r/" + s;
+    }
+    nameEl.addEventListener("input", refreshPreview);
+    slugEl.addEventListener("input", refreshPreview);
+    refreshPreview();
+
+    document.getElementById("form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+      try {
+        var res = await RMAuth.authedFetch("/.netlify/functions/restaurants", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: nameEl.value.trim(), slug: slugEl.value.trim() }),
+        });
+        var d = await res.json();
+        if (!res.ok) throw new Error(d.error || "Oluşturulamadı.");
+        location.href = PANEL;
+      } catch (err) {
+        show((err && err.message) || "Oluşturulamadı.");
+        btn.disabled = false; btn.textContent = "Oluştur ve devam et";
+      }
+    });
+
+    document.getElementById("logout").addEventListener("click", async function (e) {
+      e.preventDefault(); await RMAuth.signOut(); location.href = "/login.html";
+    });
+
+    // Oturum yoksa girişe; restoranı zaten varsa panele.
+    (async function () {
+      var s = await RMAuth.requireSession("/login.html");
+      if (!s) return;
+      try {
+        var r = await RMAuth.authedFetch("/.netlify/functions/restaurants");
+        var d = await r.json();
+        if (d && d.restaurant) location.href = PANEL;
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>

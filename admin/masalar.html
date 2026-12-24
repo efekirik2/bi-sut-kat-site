@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bi Üst Kat — Masalar</title>
+  <title>Restoran Yönetimi</title>
   <meta name="robots" content="noindex, nofollow" />
-  <link rel="icon" type="image/jpeg" href="../image/logo.jpg" />
-  <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/assets/auth.js"></script>
   <style>
     :root {
       --bg: #eceff1;
@@ -400,19 +400,23 @@
       .grid { grid-template-columns: repeat(auto-fill, minmax(46%, 1fr)); }
     }
   </style>
+  <link rel="stylesheet" href="/assets/menu-code.css">
+  <script defer src="/assets/qrcode.js"></script>
+  <script defer src="/assets/menu-code.js"></script>
 </head>
 <body>
   <div id="login-gate">
-    <h1>Bi Üst Kat — Masalar</h1>
-    <p>Bu sayfa sadece personel içindir. Devam etmek için giriş yapın.</p>
-    <button class="btn btn-primary" onclick="window.netlifyIdentity.open()">Giriş Yap</button>
+    <h1>Restoran Yönetimi</h1>
+    <p id="gate-message" role="status">Oturum kontrol ediliyor…</p>
+    <div id="retry" hidden><button class="btn btn-primary" onclick="location.reload()">Tekrar dene</button>
+    <button class="btn btn-outline" onclick="logout()">Çıkış</button></div>
   </div>
 
   <div id="app">
     <div class="topbar">
       <div class="left">
         <button class="hamburger" onclick="toggleSidebar()" aria-label="Menü">☰</button>
-        <div class="brand"><img src="../image/logo.jpg" alt="" /> Bi Üst Kat Gümüşlük</div>
+        <div class="brand" id="restaurant-name"></div>
       </div>
     </div>
 
@@ -426,11 +430,11 @@
         <div class="nav-section">Ayarlar</div>
         <button class="nav-item" data-view="report" onclick="showView('report')"><span class="ic">📊</span> Rapor</button>
         <div class="nav-section">Diğer</div>
-        <a class="nav-item" href="/" target="_blank" rel="noopener"><span class="ic">🌐</span> Siteyi Gör</a>
-        <a class="nav-item" href="/personel.html"><span class="ic">🧭</span> Personel Paneli</a>
+        <button class="nav-item" onclick="openMenuCode()"><span class="ic">▦</span> QR Kod ve Paylaşım</button>
+        <a class="nav-item" id="public-menu" target="_blank" rel="noopener"><span class="ic">📖</span> Müşteri Menüsü</a>
         <div class="spacer"></div>
         <button class="nav-item logout" onclick="logout()"><span class="ic">⎋</span> Çıkış</button>
-        <div class="sidebar-foot">Bi Üst Kat POS · v1.0</div>
+        <div class="sidebar-foot"></div>
       </aside>
       <div class="sidebar-backdrop" id="sb-backdrop" onclick="toggleSidebar()"></div>
       <main class="main">
@@ -630,7 +634,7 @@
     var activeFilter = "all";
     var arrangeMode = false;
     var pollTimer = null;
-    var LOCAL = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    var restaurant, accountId, stopped = false;
 
     function showToast(msg) {
       var t = document.getElementById("toast");
@@ -647,10 +651,20 @@
       return digits ? parseInt(digits, 10) : 0;
     }
     async function authHeaders() {
-      if (LOCAL) return { "Content-Type": "application/json" };
-      var user = window.netlifyIdentity.currentUser();
-      var token = await user.jwt();
-      return { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+      var session = await RMAuth.getSession();
+      if (stopped || !session || session.user.id !== accountId) {
+        stopPanel("Oturum değişti. Paneli yenileyin.");
+        throw new Error("Oturum değişti.");
+      }
+      return { Authorization: "Bearer " + session.access_token, "X-Restaurant-Id": restaurant.id, "Content-Type": "application/json" };
+    }
+    async function panelFetch(url, options) {
+      var res = await fetch(url, Object.assign({cache:"no-store"}, options));
+      if (res.status === 401 || res.status === 403) {
+        stopPanel("Oturum veya restoran erişimi değişti. Paneli yenileyin.");
+        throw new Error("Erişim doğrulanamadı.");
+      }
+      return res;
     }
     async function serverError(res, fallback) {
       try { var d = await res.json(); return (d && d.error) ? d.error : fallback + " (" + res.status + ")"; }
@@ -659,22 +673,16 @@
 
     async function loadMenu() {
       try {
-        var res = await fetch(API + "menu", { cache: "no-store" });
-        var data = await res.json();
-        menuCategories = data.categories || [];
-      } catch (e) {
-        try {
-          var r2 = await fetch("/content/menu.json", { cache: "no-store" });
-          var d2 = await r2.json();
-          menuCategories = d2.categories || [];
-        } catch (e2) { menuCategories = []; }
-      }
+        var res = await panelFetch(API + "menu?panel=1", { headers: await authHeaders() });
+        if (!res.ok) throw new Error("Menü yüklenemedi");
+        menuCategories = (await res.json()).categories || [];
+      } catch (e) { menuCategories = []; showToast(e.message); }
     }
 
     async function fetchTables() {
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "tables", { headers: headers });
+        var res = await panelFetch(API + "tables", { headers: headers });
         if (!res.ok) throw new Error(await serverError(res, "Masalar yüklenemedi"));
         lastTables = await res.json();
         renderGrid(lastTables);
@@ -757,7 +765,7 @@
       renderGrid(lastTables);
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "tables", { method: "PATCH", headers: headers, body: JSON.stringify({ order: ids }) });
+        var res = await panelFetch(API + "tables", { method: "PATCH", headers: headers, body: JSON.stringify({ order: ids }) });
         if (!res.ok) throw new Error(await serverError(res, "Sıra kaydedilemedi"));
       } catch (e) {
         showToast("Hata: " + e.message);
@@ -836,9 +844,23 @@
       document.getElementById("sb-backdrop").classList.toggle("show");
     }
 
-    function logout() {
-      if (LOCAL) { showToast("Yerelde çıkış yok"); return; }
-      window.netlifyIdentity.logout();
+    function stopPanel(message) {
+      stopped = true;
+      document.querySelectorAll(".overlay.open").forEach(el => el.classList.remove("open"));
+      clearInterval(pollTimer);
+      document.getElementById("app").style.display = "none";
+      document.querySelectorAll("dialog[open]").forEach(d => d.close());
+      document.getElementById("login-gate").style.display = "flex";
+      document.getElementById("gate-message").textContent = message;
+      document.getElementById("retry").hidden = false;
+    }
+    async function logout() {
+      stopPanel("Oturum kapatılıyor…");
+      try {
+        await RMAuth.signOut();
+        if (await RMAuth.getSession()) throw new Error();
+        location.replace("/login.html");
+      } catch (e) { stopPanel("Çıkış yapılamadı. Yeniden deneyin."); }
     }
 
     /* ---- Görünüm değiştirme (Masalar / Menü) ---- */
@@ -872,7 +894,7 @@
       try {
         var r = dayRange();
         var headers = await authHeaders();
-        var res = await fetch(API + "report?from=" + encodeURIComponent(r.from) + "&to=" + encodeURIComponent(r.to), { headers: headers, cache: "no-store" });
+        var res = await panelFetch(API + "report?from=" + encodeURIComponent(r.from) + "&to=" + encodeURIComponent(r.to), { headers: headers, cache: "no-store" });
         if (!res.ok) return;
         var data = await res.json();
         var a = document.getElementById("dash-sales-amt"); if (a) a.textContent = "₺" + Math.round(data.total);
@@ -890,7 +912,7 @@
       try {
         var r = dayRange(di.value);
         var headers = await authHeaders();
-        var res = await fetch(API + "report?from=" + encodeURIComponent(r.from) + "&to=" + encodeURIComponent(r.to), { headers: headers, cache: "no-store" });
+        var res = await panelFetch(API + "report?from=" + encodeURIComponent(r.from) + "&to=" + encodeURIComponent(r.to), { headers: headers, cache: "no-store" });
         if (!res.ok) throw new Error(await serverError(res, "Rapor yüklenemedi"));
         renderReport(await res.json());
       } catch (e) {
@@ -943,7 +965,7 @@
       }
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "report?from=" + encodeURIComponent(startDay.toISOString()) + "&to=" + encodeURIComponent(endDay.toISOString()), { headers: headers, cache: "no-store" });
+        var res = await panelFetch(API + "report?from=" + encodeURIComponent(startDay.toISOString()) + "&to=" + encodeURIComponent(endDay.toISOString()), { headers: headers, cache: "no-store" });
         if (!res.ok) throw new Error(await serverError(res, "Çizelge yüklenemedi"));
         var data = await res.json();
         (data.bills || []).forEach(function (b) {
@@ -992,10 +1014,11 @@
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
     async function loadMenuEditor() {
+      menuDraft = null;
       document.getElementById("menu-editor").innerHTML = '<p class="me-loading">Yükleniyor…</p>';
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "menu", { headers: headers, cache: "no-store" });
+        var res = await panelFetch(API + "menu?panel=1", { headers: headers, cache: "no-store" });
         if (!res.ok) throw new Error(await serverError(res, "Menü yüklenemedi"));
         var data = await res.json();
         menuDraft = {
@@ -1134,11 +1157,12 @@
     function mdItemPhotoDel(ci, ii) { menuDraft.categories[ci].items[ii].image = ""; renderMenuEditor(); }
 
     async function saveMenu() {
+      if (!menuDraft) return showToast("Önce menüyü yükleyin.");
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "menu", { method: "PUT", headers: headers, body: JSON.stringify(menuDraft) });
+        var res = await panelFetch(API + "menu", { method: "PUT", headers: headers, body: JSON.stringify(menuDraft) });
         if (!res.ok) throw new Error(await serverError(res, "Menü kaydedilemedi"));
-        showToast("Menü kaydedildi ✓ Site anında güncellendi");
+        showToast("Menü kaydedildi ✓");
         loadMenu();
       } catch (e) { showToast("Hata: " + e.message); }
     }
@@ -1157,19 +1181,21 @@
     }
 
     async function loadSitePhotos() {
+      sitePhotos = null;
       var host = document.getElementById("site-photos");
       host.innerHTML = '<p class="me-loading">Yükleniyor…</p>';
       try {
-        var res = await fetch(API + "settings", { cache: "no-store" });
-        sitePhotos = res.ok ? ((await res.json()) || {}) : {};
-      } catch (e) { sitePhotos = {}; }
+        var res = await panelFetch(API + "settings?panel=1", { headers: await authHeaders() });
+        if (!res.ok) throw new Error();
+        sitePhotos = await res.json();
+      } catch (e) { host.textContent = "Fotoğraflar yüklenemedi."; return; }
       renderSitePhotos();
     }
 
     function renderSitePhotos() {
       var cards = SITE_PHOTO_DEFS.map(function (d) {
         var custom = sitePhotos[d.key];   // panelden kaydedilmiş özel görsel (varsa)
-        var shown = custom || d.def;      // önizlemede gösterilecek görsel
+        var shown = custom || (restaurant.slug === "bi-ust-kat" ? d.def : "");      // önizlemede gösterilecek görsel
         return '<div class="sp-card">' +
           "<h3>" + esc(d.title) + "</h3>" +
           '<p class="sp-desc">' + esc(d.desc) + "</p>" +
@@ -1202,11 +1228,12 @@
     }
 
     async function saveSitePhotos() {
+      if (!sitePhotos) return showToast("Önce fotoğrafları yükleyin.");
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "settings", { method: "PUT", headers: headers, body: JSON.stringify(sitePhotos) });
+        var res = await panelFetch(API + "settings", { method: "PUT", headers: headers, body: JSON.stringify(sitePhotos) });
         if (!res.ok) throw new Error(await serverError(res, "Kaydedilemedi"));
-        showToast("Site fotoğrafları kaydedildi ✓ Site anında güncellendi");
+        showToast("Site fotoğrafları kaydedildi ✓");
       } catch (e) { showToast("Hata: " + e.message); }
     }
 
@@ -1300,7 +1327,7 @@
         var headers = await authHeaders();
         for (var i = 0; i < toSend.length; i++) {
           var it = toSend[i];
-          var res = await fetch(API + "order-items", {
+          var res = await panelFetch(API + "order-items", {
             method: "POST", headers: headers,
             body: JSON.stringify({ table_id: currentTableId, name: it.name, price: it.price, quantity: it.quantity }),
           });
@@ -1360,7 +1387,7 @@
       }).join("");
       printHTML(
         "<h2>MUTFAK FİŞİ</h2>" +
-        '<div class="c muted">Bi Üst Kat</div>' +
+        '<div class="c muted">' + esc(restaurant.name) + '</div>' +
         '<div class="c muted">' + esc(t.name) + " · " + nowStr() + "</div>" +
         "<hr>" + lines + "<hr>" +
         '<div class="c muted">Sipariş mutfağa iletildi</div>'
@@ -1378,7 +1405,7 @@
       }).join("");
       printHTML(
         "<h2>ADİSYON</h2>" +
-        '<div class="c muted">Bi Üst Kat Gümüşlük</div>' +
+        '<div class="c muted">' + esc(restaurant.name) + '</div>' +
         '<div class="c muted">' + esc(t.name) + " · " + nowStr() + "</div>" +
         "<hr>" + lines + "<hr>" +
         '<div class="row tot"><span class="n">TOPLAM</span><span>₺' + (t.total || 0) + "</span></div>" +
@@ -1391,7 +1418,7 @@
       if (isNaN(price) || price < 0) price = 0;
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "order-items?id=" + encodeURIComponent(itemId), {
+        var res = await panelFetch(API + "order-items?id=" + encodeURIComponent(itemId), {
           method: "PATCH", headers: headers, body: JSON.stringify({ price: price }),
         });
         if (!res.ok) throw new Error(await serverError(res, "Fiyat güncellenemedi"));
@@ -1404,7 +1431,7 @@
       if (!confirm("Bu satırı silmek istediğinize emin misiniz?")) return;
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "order-items?id=" + encodeURIComponent(itemId), { method: "DELETE", headers: headers });
+        var res = await panelFetch(API + "order-items?id=" + encodeURIComponent(itemId), { method: "DELETE", headers: headers });
         if (!res.ok) throw new Error(await serverError(res, "Satır silinemedi"));
         fetchTables();
       } catch (e) { showToast("Hata: " + e.message); }
@@ -1499,7 +1526,7 @@
       }
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "order-close", {
+        var res = await panelFetch(API + "order-close", {
           method: "POST", headers: headers,
           body: JSON.stringify({ table_id: tableId, payment_method: method, discount: payDiscountAmt, customer: customer }),
         });
@@ -1519,7 +1546,7 @@
       if (!confirm('"' + tableName + '" masasını tamamen silmek istediğinize emin misiniz?\nAçık sipariş varsa o da silinir.')) return;
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "tables?id=" + encodeURIComponent(tableId), { method: "DELETE", headers: headers });
+        var res = await panelFetch(API + "tables?id=" + encodeURIComponent(tableId), { method: "DELETE", headers: headers });
         if (!res.ok) throw new Error(await serverError(res, "Masa silinemedi"));
         showToast(tableName + " silindi");
         closePanel();
@@ -1541,7 +1568,7 @@
       if (!name) { showToast("Masa adı gerekli"); return; }
       try {
         var headers = await authHeaders();
-        var res = await fetch(API + "tables", {
+        var res = await panelFetch(API + "tables", {
           method: "POST", headers: headers, body: JSON.stringify({ name: name }),
         });
         if (!res.ok) throw new Error(await serverError(res, "Masa eklenemedi"));
@@ -1554,24 +1581,51 @@
     function startApp() {
       document.getElementById("login-gate").style.display = "none";
       document.getElementById("app").style.display = "block";
-      loadMenu().then(fetchTables);
+      loadMenu();
+      fetchTables();
       loadTodaySales();
       if (pollTimer) clearInterval(pollTimer);
       pollTimer = setInterval(fetchTables, 5000);
     }
 
-    if (LOCAL) {
-      startApp();
-    } else {
-      window.netlifyIdentity.on("init", function (user) { if (user) startApp(); });
-      window.netlifyIdentity.on("login", function () { window.netlifyIdentity.close(); startApp(); });
-      window.netlifyIdentity.on("logout", function () {
-        document.getElementById("app").style.display = "none";
-        document.getElementById("login-gate").style.display = "flex";
-        if (pollTimer) clearInterval(pollTimer);
-      });
-      window.netlifyIdentity.init();
-    }
+    window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+    (async function boot() {
+      try {
+        var session = await RMAuth.requireSession();
+        if (!session) return;
+        accountId = session.user.id;
+        var client = await RMAuth.getClient();
+        client.auth.onAuthStateChange((event, current) => {
+          if (!current || current.user.id !== accountId) stopPanel("Oturum değişti. Paneli yenileyin.");
+        });
+        var res = await panelFetch(API + "restaurants", { headers: { Authorization: "Bearer " + session.access_token } });
+        if (!res.ok) throw new Error();
+        var data = await res.json();
+        if (stopped) return;
+        if (!data.restaurant) return location.replace("/onboarding.html");
+        restaurant = data.restaurant;
+        document.getElementById("public-menu").href = "/r/" + encodeURIComponent(restaurant.slug);
+        document.title = restaurant.name + " · Yönetim";
+        document.getElementById("restaurant-name").textContent = restaurant.name;
+        document.querySelector(".sidebar-foot").textContent = (data.role === "owner" ? "İşletme sahibi" : "Personel") + " · " + restaurant.slug;
+        startApp();
+      } catch (e) { if (!stopped) stopPanel(e.message?.includes("SUPABASE_ANON_KEY") ? e.message : "Restoran bilgileri alınamadı."); }
+    })();
   </script>
+  <dialog id="menu-code" aria-labelledby="code-name">
+    <form method="dialog"><button class="btn btn-outline">Kapat</button></form>
+    <h2 id="code-name"></h2>
+    <p>Menüyü görmek için QR kodu okutun</p>
+    <canvas aria-label="Menü QR kodu"></canvas>
+    <input readonly aria-label="Menü bağlantısı">
+    <small>Bu yerel adres yalnızca bu cihazda açılır. Baskı için paneli yayınlanan alan adından açın.</small>
+    <footer>
+      <button class="btn btn-primary" data-download>PNG indir</button>
+      <button class="btn btn-outline" data-print>Yazdır</button>
+      <button class="btn btn-outline" data-copy>Kopyala</button>
+      <a class="btn" target="_blank" rel="noopener">Menüyü aç ↗</a>
+    </footer>
+    <p role="status"></p>
+  </dialog>
 </body>
 </html>

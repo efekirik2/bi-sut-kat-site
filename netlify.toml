@@ -1,3 +1,10 @@
 [build]
   functions = "netlify/functions"
-  publish = "."
+  command = "node build-site.js"
+  publish = "dist"
+
+[[redirects]]
+  from = "/r/:slug"
+  to = "/menu.html"
+  status = 200
+  force = true

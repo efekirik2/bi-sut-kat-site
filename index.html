@@ -62,8 +62,6 @@
   }
   </script>
 
-  <!-- Yönetim paneli girişi (Netlify Identity) -->
-  <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
 
   <!-- Zarif tipografi -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -424,16 +422,7 @@
   }
   </script>
 
-  <script>
-    // Davet linkiyle gelen kullanıcıyı, giriş sonrası personel paneline yönlendir
-    if (window.netlifyIdentity) {
-      window.netlifyIdentity.on("init", function(user){
-        if (!user) {
-          window.netlifyIdentity.on("login", function(){ document.location.href = "/personel.html"; });
-        }
-      });
-    }
-  </script>
+
 
   <script>
     function esc(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){
@@ -482,7 +471,7 @@
 
     // Panelden ayarlanan site görsellerini (kapak / logo / manzara) uygula; yoksa yerleşik varsayılan kalır
     (function loadSiteSettings(){
-      fetch("/.netlify/functions/settings", { cache: "no-store" })
+      fetch("/.netlify/functions/settings?r=bi-ust-kat", { cache: "no-store" })
         .then(function(r){ return r.ok ? r.json() : null; })
         .then(function(s){
           if (!s) return;
@@ -511,7 +500,7 @@
         catch(e){ /* yoksay */ }
       }
       // 1) Supabase (Netlify Function) → 2) menu.json → 3) gömülü yedek
-      fetch("/.netlify/functions/menu", { cache: "no-store" })
+      fetch("/.netlify/functions/menu?r=bi-ust-kat", { cache: "no-store" })
         .then(function(r){ if(!r.ok) throw new Error("no fn"); return r.json(); })
         .then(function(d){ if(!d || (!d.categories && !d.featured)) throw new Error("empty"); apply(d); })
         .catch(function(){

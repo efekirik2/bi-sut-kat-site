@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kayıt ol · restaurantmenü</title>
+  <link rel="stylesheet" href="/assets/platform.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand-mark"><span class="dot"></span> restaurantmenü</div>
+      <h1>Ücretsiz başla</h1>
+      <p class="sub">Restoranın için dijital menü oluştur — dakikalar içinde.</p>
+      <form id="form">
+        <div class="field">
+          <label for="email">E-posta</label>
+          <input id="email" type="email" required autocomplete="email" placeholder="ornek@restoran.com" />
+        </div>
+        <div class="field">
+          <label for="password">Şifre</label>
+          <input id="password" type="password" required minlength="6" autocomplete="new-password" placeholder="En az 6 karakter" />
+          <div class="hint">En az 6 karakter.</div>
+        </div>
+        <button class="btn btn-primary" id="btn" type="submit">Hesap oluştur</button>
+      </form>
+      <div class="msg" id="msg"></div>
+      <div class="auth-foot">Zaten hesabın var mı? <a href="/login.html">Giriş yap</a></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/assets/auth.js"></script>
+  <script>
+    var ONBOARD = "/onboarding.html";
+    var msg = document.getElementById("msg");
+    var btn = document.getElementById("btn");
+    function show(t, k) { msg.className = "msg show " + (k || "error"); msg.textContent = t; }
+
+    document.getElementById("form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+      try {
+        var res = await RMAuth.signUp(
+          document.getElementById("email").value.trim(),
+          document.getElementById("password").value
+        );
+        if (res.error) throw res.error;
+        // E-posta onayı kapalıysa oturum hemen gelir → onboarding.
+        var session = res.data && res.data.session;
+        if (session) {
+          location.href = ONBOARD;
+        } else {
+          show("Hesabın oluşturuldu. E-postana gönderilen bağlantıyla doğrula, sonra giriş yap.", "ok");
+          btn.disabled = false; btn.textContent = "Hesap oluştur";
+        }
+      } catch (err) {
+        show((err && err.message) || "Kayıt başarısız.");
+        btn.disabled = false; btn.textContent = "Hesap oluştur";
+      }
+    });
+
+    // Zaten girişliyse onboarding'e.
+    RMAuth.getSession().then(function (s) { if (s) location.href = ONBOARD; }).catch(function () {});
+  </script>
+</body>
+</html>

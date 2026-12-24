@@ -5,3 +5,9 @@
 # Bağımlılıklar / araç çıktıları
 node_modules/
 .netlify/
+
+# Yerel araç/geliştirme yapılandırması (makineye özel yollar)
+.claude/
+.mcp.json
+
+dist/

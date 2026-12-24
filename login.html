@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Giriş · restaurantmenü</title>
+  <link rel="stylesheet" href="/assets/platform.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand-mark"><span class="dot"></span> restaurantmenü</div>
+      <h1>Giriş yap</h1>
+      <p class="sub">Restoran panelinize erişin.</p>
+      <form id="form">
+        <div class="field">
+          <label for="email">E-posta</label>
+          <input id="email" type="email" required autocomplete="email" placeholder="ornek@restoran.com" />
+        </div>
+        <div class="field">
+          <label for="password">Şifre</label>
+          <input id="password" type="password" required autocomplete="current-password" placeholder="••••••••" />
+        </div>
+        <button class="btn btn-primary" id="btn" type="submit">Giriş yap</button>
+      </form>
+      <div class="msg" id="msg"></div>
+      <div class="auth-foot">Hesabın yok mu? <a href="/signup.html">Kayıt ol</a></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/assets/auth.js"></script>
+  <script>
+    var PANEL = "/admin/masalar.html", ONBOARD = "/onboarding.html";
+    var msg = document.getElementById("msg");
+    var btn = document.getElementById("btn");
+    function show(t, k) { msg.className = "msg show " + (k || "error"); msg.textContent = t; }
+
+    async function dispatch() {
+      try {
+        var r = await RMAuth.authedFetch("/.netlify/functions/restaurants");
+        var d = await r.json();
+        if (d && d.restaurant) location.href = PANEL;
+        else location.href = ONBOARD;
+      } catch (e) { location.href = ONBOARD; }
+    }
+
+    document.getElementById("form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
+      try {
+        var res = await RMAuth.signIn(
+          document.getElementById("email").value.trim(),
+          document.getElementById("password").value
+        );
+        if (res.error) throw res.error;
+        await dispatch();
+      } catch (err) {
+        show((err && err.message) || "Giriş başarısız.");
+        btn.disabled = false; btn.textContent = "Giriş yap";
+      }
+    });
+
+    // Zaten girişliyse doğrudan yönlendir.
+    RMAuth.getSession().then(function (s) { if (s) dispatch(); }).catch(function () {});
+  </script>
+</body>
+</html>
