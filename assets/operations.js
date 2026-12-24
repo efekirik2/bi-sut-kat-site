@@ -7,6 +7,7 @@ async function operation(action, payload={}) {
 let queueVersion=0, stockRows=[], ownerMode=false;
 function setupOperations(role){
   ownerMode=role==="owner";
+  if(ownerMode)setupPayroll();
   document.querySelectorAll("[data-owner]").forEach(node=>node.hidden=!ownerMode);
   field("expense-month").value=dayKey(new Date()).slice(0,7);
   field("expense-date").value=dayKey(new Date());
@@ -102,7 +103,7 @@ async function loadExpenses(){
     const totals=new Map();
     rows.forEach(r=>totals.set(r.category,(totals.get(r.category)||0)+Number(r.amount)));
     list.innerHTML='<div class="tools">'+Array.from(totals,([name,sum])=>'<b>'+esc(name)+' · '+money(sum)+'</b>').join("")+'</div>'+
-      (rows.map(r=>'<div class="rank"><span>'+esc(r.category)+'<small>'+esc(r.spent_on.split("-").reverse().join("."))+' · '+esc(r.note)+'</small></span><b>'+money(r.amount)+'</b><button class="btn btn-outline" data-expense="'+esc(r.id)+'">Sil</button></div>').join("")||"<p>Bu ay kayıtlı gider yok.</p>");
+      (rows.map(r=>'<div class="rank"><span>'+esc(r.category)+'<small>'+esc(r.spent_on.split("-").reverse().join("."))+' · '+esc(r.note)+'</small></span><b>'+money(r.amount)+'</b>'+(r.staff?'<small>Personel kaydı</small>':'<button class="btn btn-outline" data-expense="'+esc(r.id)+'">Sil</button>')+'</div>').join("")||"<p>Bu ay kayıtlı gider yok.</p>");
   }catch(e){list.textContent=e.message;}
 }
 async function saveExpense(e){
@@ -127,7 +128,8 @@ async function removeExpense(e){
   catch(err){showToast(err.message);}
 }
 function operationsView(view){
-  for(const key of ["queue","inventory","expenses"])field("view-"+key).style.display=key===view?"block":"none";
+  for(const key of ["queue","inventory","expenses","payroll"])field("view-"+key).style.display=key===view?"block":"none";
+  if(ownerMode&&view==="payroll")loadPayroll();
   if(view==="queue")refreshQueue();
   if(ownerMode&&view==="inventory")loadStock();
   if(ownerMode&&view==="expenses")loadExpenses();

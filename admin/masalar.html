@@ -407,6 +407,8 @@
   <script src="/assets/service.js"></script>
   <script src="/assets/operations.js"></script>
   <link rel="stylesheet" href="/assets/operations.css">
+  <script src="/assets/pay-types.js"></script>
+  <script src="/assets/personnel.js"></script>
 </head>
 <body>
   <div id="login-gate">
@@ -435,6 +437,7 @@
         <button class="nav-item" data-view="photos" onclick="showView('photos')"><span class="ic">🖼️</span> Site Fotoğrafları</button>
         <div class="nav-section">İşletme</div>
         <button hidden data-owner class="nav-item" data-view="inventory" onclick="showView('inventory')"><span class="ic">▤</span> Stok</button>
+        <button hidden data-owner class="nav-item" data-view="payroll" onclick="showView('payroll')"><span class="ic">♙</span> Personel</button>
         <button hidden data-owner class="nav-item" data-view="expenses" onclick="showView('expenses')"><span class="ic">₺</span> Giderler</button>
         <button class="nav-item" data-view="report" onclick="showView('report')"><span class="ic">📊</span> Rapor</button>
         <div class="nav-section">Diğer</div>
@@ -467,13 +470,47 @@
         </section>
         <section class="service-box"><h2>Takip edilen ürünler</h2><div id="stock-list"></div></section>
       </div>
+      <div id="view-payroll" style="display:none">
+        <div class="page-head"><div><h1>Personel giderleri</h1><p class="subtitle">Hakediş, ödeme ve ek maliyetler</p></div>
+          <div class="tools"><input id="pay-month" aria-label="Hakediş ayı" type="month"><button class="btn btn-outline" id="pay-export">CSV indir</button></div>
+        </div>
+        <p id="pay-status" role="status"></p>
+        <div id="pay-summary" class="dash"></div>
+        <section class="service-box">
+          <details id="new-worker"><summary>＋ Personel ekle</summary>
+            <form id="worker-form" class="tools">
+              <label>Ad soyad<input name="person" maxlength="80" required></label>
+              <label>Görev<input name="job" placeholder="Örn. Garson" maxlength="60" required></label>
+              <button class="btn btn-primary">Personeli kaydet</button>
+            </form>
+            <p>Bu kart sadece gider takibi içindir. Panele giriş yetkisi vermez.</p>
+          </details>
+          <div id="workers"></div>
+        </section>
+        <section class="service-box" id="worker-account" hidden>
+          <h2 id="worker-title"></h2>
+          <p id="worker-amounts"></p>
+          <form id="entry-form" class="tools">
+            <label>İşlem<select id="pay-kind"></select></label>
+            <label>Tarih<input id="pay-date" type="date" required></label>
+            <label id="pay-unit-box"><span id="pay-unit-label"></span><input id="pay-units" type="number" required min="0.01" max="9999" step="0.01" value="1"></label>
+            <label><span id="rate-label">Tutar (₺)</span><input id="pay-rate" type="number" min="0.01" max="99999999" step="0.01" required></label>
+            <label id="method-box">Ödeme yöntemi<select id="pay-method"><option>Nakit</option><option>Banka</option><option>Kart</option></select></label>
+            <label>Not<input id="pay-note" maxlength="120"></label>
+            <button class="btn btn-primary" id="pay-save">Kaydet</button>
+          </form>
+          <p id="pay-guide"></p>
+          <div id="worker-lines"></div>
+        </section>
+        <section class="service-box"><h2>Hesaplama</h2><p>Maaş, yevmiye, mesai ve prim hakedişi artırır. Avans ve ücret ödemesi kalan bakiyeyi azaltır. Sigorta, yemek ve yol ek maliyettir. Giderler ekranına yalnızca ödeme ve ek maliyetler işlem tarihinde yansır. Bu kayıtlar para transferi yapmaz.</p></section>
+      </div>
       <div id="view-expenses" style="display:none">
         <div class="page-head"><div><h1>Giderler</h1><p class="subtitle">Seçilen ayın toplamı</p><h2 id="expense-total"></h2></div>
           <input aria-label="Gider ayı" class="report-date" type="month" id="expense-month"></div>
-        <section class="service-box"><h2>Gider ekle</h2>
+        <section class="service-box"><h2>Gider ekle</h2><p>Çalışan ödemelerini Personel ekranına girin. Ödemeler burada otomatik görünür.</p>
           <form id="expense-form" class="tools">
             <label>Tarih<input type="date" id="expense-date" required></label>
-            <label>Kategori<select id="expense-category"><option>Gıda</option><option>İçecek</option><option>Personel</option><option>Kira</option><option>Faturalar</option><option>Bakım</option><option>Diğer</option></select></label>
+            <label>Kategori<select id="expense-category"><option>Gıda</option><option>İçecek</option><option>Temizlik</option><option>Ambalaj</option><option>Komisyon</option><option>Kira</option><option>Faturalar</option><option>Bakım</option><option>Diğer</option></select></label>
             <label>Tutar (₺)<input id="expense-amount" type="number" min="0.01" step="0.01" max="999999999" required></label>
             <label>Açıklama<input id="expense-note" maxlength="160"></label>
             <button class="btn btn-primary">Gider ekle</button>

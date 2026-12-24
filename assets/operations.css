@@ -23,3 +23,14 @@
 #stock-form label:first-child{flex-basis:230px}
 #code-table{width:100%;padding:10px 12px;background:var(--cream);border:1px solid var(--mist);border-radius:12px;font:inherit;color:inherit;margin-top:8px}
 @media print{#code-table{display:none}}
+#view-payroll .tools{align-items:end}
+#view-payroll form label{min-width:0;flex:1 1 138px}
+#view-payroll [hidden]{display:none!important}
+#view-payroll summary{cursor:pointer;color:var(--accent-dark);font-weight:700}
+#view-payroll .rank.selected{background:var(--accent-soft);padding:10px;border-radius:10px}
+#workers{margin-top:14px}
+#worker-lines{margin-top:18px}
+#pay-status:not(:empty){margin-bottom:14px}
+#worker-account{scroll-margin-top:80px}
+#view-payroll .dash-card{padding:18px}
+#view-payroll .dash-amt{font-size:clamp(1.25rem,2vw,1.7rem)}

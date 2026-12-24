@@ -40,7 +40,7 @@ test("Giderler ve stok sadece işletme sahibine açık",async t=>{
     assert.ok(url.includes("/restaurant_members?"));
     return Response.json([{role:"staff",restaurant_id:"demo"}]);
   });
-  for(const action of ["count","inventory","spend","expenses","removeExpense"]){
+  for(const action of ["count","inventory","spend","expenses","removeExpense","payroll","addEntry","removeEntry","addEmployee","employeeStatus"]){
     assert.equal((await post({action})).statusCode,401);
     assert.equal((await post({action},true)).statusCode,403);
   }

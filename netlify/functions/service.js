@@ -1,3 +1,4 @@
+const {personnel,staffExpenses}=require("./lib/personnel");
 const {sb,json,withRestaurant,wrap}=require("./lib/supabase");
 const uuid=x=>typeof x==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x);
 const invalid=()=>json(400,{error:"Bilgileri kontrol edin."});
@@ -55,6 +56,7 @@ const panel=withRestaurant(async(event,rid,role)=>{
     return ticket(rid,b.table,b,b.items);
   }
   if(role!=="owner")return json(403,{error:"İşletme sahibi yetkisi gerekiyor."});
+  if(["payroll","addEmployee","employeeStatus","addEntry","removeEntry"].includes(b.action))return personnel(rid,b);
   if(b.action==="inventory")return json(200,await sb("/inventory"+scope+"&select=name,quantity,minimum&order=name.asc"));
   if(b.action==="count"){
     const name=label(b.name,200);
@@ -79,7 +81,10 @@ const panel=withRestaurant(async(event,rid,role)=>{
     for(;;){
       const page=await sb(path+"&limit=500&offset="+rows.length);
       rows.push(...page);
-      if(page.length<500)return json(200,rows);
+      if(page.length<500){
+        const staff=await staffExpenses(rid,b.month+"-01",end.toISOString().slice(0,10));
+        return json(200,rows.concat(staff).sort((a,b)=>b.spent_on.localeCompare(a.spent_on)));
+      }
     }
   }
   if(b.action==="removeExpense"&&uuid(b.id)){
