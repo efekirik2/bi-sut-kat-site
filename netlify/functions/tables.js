@@ -1,9 +1,41 @@
 const { sb, withRestaurant, json } = require("./lib/supabase");
 
-exports.handler = withRestaurant(async (event, rid) => {
+exports.handler = withRestaurant(async (event, rid, role) => {
+  if(event.queryStringParameters?.plan==="1"){
+    if(role!=="owner")return json(403,{error:"İşletme sahibi yetkisi gerekiyor."});
+    if(event.httpMethod==="GET"){
+      const rows=await sb("/tables?restaurant_id=eq."+rid+"&select=id,name,floor_slot,floor_width,floor_version,seats,in_service&order=floor_slot.asc,id");
+      return json(200,{width:rows[0]?.floor_width||4,version:rows[0]?.floor_version||0,
+        rows:rows.map(t=>({id:t.id,name:t.name,slot:t.floor_slot,seats:t.seats,active:t.in_service}))});
+    }
+    if(event.httpMethod==="PUT"){
+      const {width,version,rows}=JSON.parse(event.body||"{}");
+      const int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+      const names=new Set(),ids=new Set(),slots=new Set();
+      const bad=()=>json(400,{error:"Masa adı, konum ve kapasiteyi kontrol edin. Aktif masa adları farklı olmalı."});
+      if(!int(width,2,12)||!int(version,0,2147483646)||!Array.isArray(rows)||!int(rows.length,1,1000))return bad();
+      for(const r of rows){
+        if(!r||typeof r.name!=="string"||!r.name.trim()||r.name.length>60||!int(r.seats,1,50)||!int(r.slot,0,999)||typeof r.active!=="boolean")return bad();
+        r.name=r.name.trim();
+        if(r.id!==null){
+          if(typeof r.id!=="string"||!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(r.id)||ids.has(r.id))return bad();
+          ids.add(r.id);
+        }else if(!r.active)return bad();
+        if(r.active){
+          const key=r.name.toLocaleLowerCase("tr");
+          if(names.has(key)||slots.has(r.slot))return bad();
+          names.add(key);slots.add(r.slot);
+        }
+      }
+      const result=await sb("/rpc/save_floor",{method:"POST",body:JSON.stringify({p_rid:rid,p_rows:rows,p_width:width,p_version:version})});
+      if(result!=="ok")return json(409,{error:result==="busy"?"Açık hesap veya bekleyen talep bulunan masa arşivlenemez.":"Plan değişti. Yeniden yükleyip tekrar deneyin."});
+      return json(200,{ok:true});
+    }
+    return json(405,{error:"Geçersiz işlem."});
+  }
 
   if (event.httpMethod === "GET") {
-    const sel = "restaurant_id=eq." + rid + "&orders.restaurant_id=eq." + rid + "&orders.order_items.restaurant_id=eq." + rid + "&select=id,qr_key,name,created_at,orders(id,opened_at,order_items(id,name,price,quantity,note))&orders.status=eq.open";
+    const sel = "restaurant_id=eq." + rid + "&in_service=eq.true&orders.restaurant_id=eq." + rid + "&orders.order_items.restaurant_id=eq." + rid + "&select=id,qr_key,floor_width,floor_slot,seats,name,created_at,orders(id,opened_at,order_items(id,name,price,quantity,note))&orders.status=eq.open";
     let rows;
     try {
       // position kolonu varsa ona göre sırala
@@ -20,6 +52,7 @@ exports.handler = withRestaurant(async (event, rid) => {
         id: t.id,
         qr_key: t.qr_key,
         name: t.name,
+        slot:t.floor_slot,width:t.floor_width,seats:t.seats,
         opened_at: order?.opened_at || null,
         order_id: order ? order.id : null,
         items,
@@ -27,41 +60,6 @@ exports.handler = withRestaurant(async (event, rid) => {
       };
     });
     return json(200, withTotals);
-  }
-
-  if (event.httpMethod === "POST") {
-    const body = JSON.parse(event.body || "{}");
-    const name = (body.name || "").trim();
-    if (!name) return json(400, { error: "Masa adı gerekli." });
-    const [created] = await sb("/tables", {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify([{ name, restaurant_id: rid }]),
-    });
-    return json(201, created);
-  }
-
-  if (event.httpMethod === "PATCH") {
-    const body = JSON.parse(event.body || "{}");
-    if (!Array.isArray(body.order) || !body.order.length) {
-      return json(400, { error: "order dizisi gerekli." });
-    }
-    const owned = await sb("/tables?restaurant_id=eq." + rid + "&select=id");
-    const ids = new Set(owned.map(t => t.id));
-    if (!body.order.every(id => ids.has(id))) return json(403, { error: "Geçersiz masa." });
-    await sb("/rpc/reorder_tables", {
-      method: "POST",
-      body: JSON.stringify({ ids: body.order }),
-    });
-    return json(200, { ok: true });
-  }
-
-  if (event.httpMethod === "DELETE") {
-    const id = event.queryStringParameters && event.queryStringParameters.id;
-    if (!id) return json(400, { error: "id gerekli." });
-    // Masa silinince açık/kapalı siparişleri ve satırları cascade ile gider.
-    await sb("/tables?restaurant_id=eq." + rid + "&id=eq." + encodeURIComponent(id), { method: "DELETE" });
-    return json(200, { ok: true });
   }
 
   return json(405, { error: "Yöntem desteklenmiyor." });

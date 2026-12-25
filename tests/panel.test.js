@@ -36,8 +36,8 @@ for (const account of ["alpha", "beta"]) {
       assert.equal((await run(fn, "none")).statusCode,403);
     }
     assert.equal(queries.length,0);
-    assert.equal((await run("tables",account,"PATCH",{order:["foreign"]})).statusCode,403);
-    assert.equal((await run("order-items",account,"POST",{table_id:"foreign",name:"Çay",quantity:1,price:5})).statusCode,404);
+    assert.equal((await run("tables",account,"PATCH",{order:["foreign"]})).statusCode,405);
+    assert.equal((await run("order-items",account,"POST",{table_id:"foreign",name:"Çay",quantity:1,price:5})).statusCode,405);
     assert.equal((await run("order-close",account,"POST",{table_id:"foreign"})).statusCode,404);
     assert.ok(queries.every(row => !row.method));
     for (const fn of ["tables","menu","settings","report"]) {
@@ -45,12 +45,14 @@ for (const account of ["alpha", "beta"]) {
       assert.equal(result.statusCode,200,result.body);
       if (fn === "menu") assert.equal(JSON.parse(result.body).restaurant.slug, account);
     }
-    assert.equal((await run("tables",account,"POST",{name:"A"})).statusCode,201);
-    assert.equal((await run("order-items",account,"POST",{table_id:account,name:"Çay",quantity:1,price:5})).statusCode,201);
+    assert.equal((await run("tables",account,"POST",{name:"A"})).statusCode,405);
+    assert.equal((await run("order-items",account,"POST",{table_id:account,name:"Çay",quantity:1,price:5})).statusCode,405);
     assert.equal((await run("settings",account,"PUT",{logo:"sample"})).statusCode,200);
     assert.equal((await run("menu",account,"PUT")).statusCode,200);
     assert.equal(JSON.parse((await run("order-close",account,"POST",{table_id:account})).body).total,10);
-    for (const fn of ["order-items","tables"]) assert.equal((await run(fn,account,"DELETE")).statusCode,200);
+    assert.equal((await run("order-items",account,"DELETE")).statusCode,200);
+    assert.equal((await run("order-items",account,"PATCH",{price:1})).statusCode,405);
+    assert.equal((await run("tables",account,"DELETE")).statusCode,405);
     for (const {table,q,body,method} of queries) {
       if (table === "replace_menu") assert.equal(body.p_restaurant_id,account);
       else if (method === "POST") assert.equal(body[0].restaurant_id,account);

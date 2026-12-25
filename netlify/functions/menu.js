@@ -44,12 +44,13 @@ exports.handler = async (event, context) => {
   return panel(event, context);
 };
 
-const panel = withRestaurant(async (event, rid) => {
+const panel = withRestaurant(async (event, rid, role) => {
   if (event.httpMethod === "GET") {
     const rows = await sb("/restaurants?id=eq." + rid + "&select=id,slug,name,branding&limit=1");
     return read(rows[0]);
   }
   if (event.httpMethod === "PUT") {
+    if(role!=="owner")return json(403,{error:"Ürünleri yalnızca işletme sahibi yönetebilir."});
     const body = JSON.parse(event.body || "{}");
     const data = {
       featured: Array.isArray(body.featured) ? body.featured : [],

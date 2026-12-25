@@ -143,22 +143,6 @@
     .tile-total { font-size: 1rem; font-weight: 800; color: var(--accent); }
     .tile-empty { font-size: .7rem; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
     .grid-empty { color: var(--muted); padding: 2rem; text-align: center; }
-    /* Sıralama modu */
-    .arrange-banner {
-      background: rgba(119,136,115,.12); border: 1px solid rgba(119,136,115,.35);
-      color: var(--accent-dark); padding: .75rem 1rem; border-radius: 10px;
-      margin-bottom: 1.2rem; font-size: .9rem;
-    }
-    .table-tile.arrange { flex-direction: row; justify-content: space-between; gap: .4rem; cursor: default; padding: .8rem .6rem; }
-    .table-tile.arrange:hover { transform: none; box-shadow: 0 1px 5px rgba(0,0,0,.05); border-color: var(--line); }
-    .table-tile.arrange .tile-name { font-size: 1rem; flex: 1; }
-    .table-tile .mv {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
-      width: 2.1rem; height: 2.1rem; font-size: .9rem; color: var(--text); cursor: pointer; flex-shrink: 0;
-    }
-    .table-tile .mv:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-dark); }
-    .table-tile .mv:disabled { opacity: .3; cursor: default; }
-
     /* Modal */
     .overlay {
       display: none; position: fixed; inset: 0; background: rgba(20,28,35,.55);
@@ -197,10 +181,7 @@
     .ord-info { flex: 1; }
     .ord-info small { display: block; color: var(--muted); }
     .ord-price { display: inline-flex; align-items: center; gap: .1rem; color: var(--accent); font-weight: 700; font-size: .85rem; }
-    .item-price-input {
-      width: 3.8rem; background: var(--surface); border: 1px solid var(--line); color: var(--accent);
-      border-radius: 6px; padding: .18rem .3rem; text-align: right; font-weight: 700; font-size: .85rem;
-    }
+
     .ord-del { background: none; border: none; color: var(--muted); font-size: 1rem; cursor: pointer; padding: 0 .3rem; }
     .ord-del:hover { color: var(--danger); }
     .ord-empty { color: var(--muted); font-style: italic; padding: .6rem 0; }
@@ -221,7 +202,6 @@
       width: 3rem; background: #fff; border: 1px solid var(--line); color: var(--text);
       border-radius: 6px; padding: .25rem; text-align: center;
     }
-    .menu-pick-row .price-input { width: 4.4rem; color: var(--accent); font-weight: 700; }
     .menu-pick-row .pw { display: inline-flex; align-items: center; gap: .15rem; color: var(--muted); font-size: .8rem; }
 
     /* Menü editörü */
@@ -409,6 +389,9 @@
   <link rel="stylesheet" href="/assets/operations.css">
   <script src="/assets/pay-types.js"></script>
   <script src="/assets/personnel.js"></script>
+  <script src="/assets/catalog-price.js"></script>
+  <script src="/assets/floor.js"></script>
+  <link rel="stylesheet" href="/assets/floor.css">
 </head>
 <body>
   <div id="login-gate">
@@ -433,9 +416,11 @@
         <button class="nav-item" data-view="tables" onclick="showView('tables')"><span class="ic">🍽️</span> Masalar</button>
         <button class="nav-item" data-view="queue" onclick="showView('queue')"><span class="ic">◉</span> Talepler <b id="waiting">0</b></button>
         <button class="nav-item" data-view="kitchen" onclick="showView('kitchen')"><span class="ic">◷</span> Mutfak</button>
-        <button class="nav-item" data-view="menu" onclick="showView('menu')"><span class="ic">📝</span> Menü Düzenle</button>
+        <button class="nav-item" data-view="list" onclick="showView('list')"><span class="ic">▤</span> Menü</button>
         <button class="nav-item" data-view="photos" onclick="showView('photos')"><span class="ic">🖼️</span> Site Fotoğrafları</button>
         <div class="nav-section">İşletme</div>
+        <button hidden data-owner class="nav-item" data-view="floor" onclick="showView('floor')"><span class="ic">▦</span> Masa Ayarları</button>
+        <button hidden data-owner class="nav-item" data-view="menu" onclick="showView('menu')"><span class="ic">✎</span> Ürün Yönetimi</button>
         <button hidden data-owner class="nav-item" data-view="inventory" onclick="showView('inventory')"><span class="ic">▤</span> Stok</button>
         <button hidden data-owner class="nav-item" data-view="payroll" onclick="showView('payroll')"><span class="ic">♙</span> Personel</button>
         <button hidden data-owner class="nav-item" data-view="expenses" onclick="showView('expenses')"><span class="ic">₺</span> Giderler</button>
@@ -563,22 +548,42 @@
         <div class="tickets" id="tickets" onclick="openTicket(event)"></div>
       </div>
 
+      <div id="view-floor" style="display:none">
+        <div class="page-head"><div><h1>Masa ayarları</h1><p class="subtitle" id="plan-count"></p></div>
+          <div class="tools"><button class="btn btn-outline" onclick="editFloor(true)">Yeniden yükle</button>
+          <button class="btn btn-primary" id="plan-save" disabled onclick="saveFloor()">Planı kaydet</button></div>
+        </div>
+        <p role="status" id="layout-status"></p>
+        <div id="plan-controls" inert>
+          <div class="tools">
+            <label>Sütun sayısı<select id="plan-width" onchange="layoutDraft.width=Number(this.value);changed()"></select></label>
+            <label>Eklenecek masa<input type="number" min="1" max="100" value="1" id="plan-add-count"></label>
+            <button class="btn btn-primary" onclick="addTables(field('plan-add-count').valueAsNumber)">+ Masa ekle</button>
+            <button class="btn btn-outline" onclick="extraRows++;drawFloor()">+ Boş sıra</button>
+          </div>
+          <div class="floor-scroll"><div class="floor-grid" id="plan-board"></div></div>
+          <p class="subtitle">Boş bir kareye dokunarak masa ekleyin. Taşımak için sürükleyin veya masayı seçip Taşı ile hedefe dokunun. Dolu karelerde masalar yer değiştirir.</p>
+          <div class="tools" id="selected-table" hidden>
+            <label>Masa adı<input id="plan-name" maxlength="60" onchange="editSelected()"></label>
+            <label>Kişi sayısı<input type="number" min="1" max="50" id="plan-seats" onchange="editSelected()"></label>
+            <button class="btn btn-outline" id="plan-move" onclick="moving=!moving;drawFloor();layoutMessage(moving?'Hedef kareyi seçin.':'Taşıma iptal edildi.')">Taşı</button>
+            <button class="btn btn-outline" onclick="archiveTable()">Plandan kaldır</button>
+          </div>
+          <section class="service-box" id="archives" hidden><h2>Arşivdeki masalar</h2><p>Geçmiş adisyonlar korunur. Arşivdeki masaların QR kodları servis dışıdır.</p><div class="tools" id="restore-list"></div></section>
+        </div>
+      </div>
+      <div id="view-list" style="display:none">
+        <div class="page-head"><div><h1>Menü</h1><p class="subtitle">Güncel ürünler ve satış fiyatları</p></div>
+          <button id="list-print" class="btn btn-primary" onclick="printProducts()">Ürünleri yazdır</button></div>
+        <div id="product-list"></div>
+      </div>
       <div id="view-tables" style="display:none">
       <div class="page-head">
         <div>
           <h1>Masalar</h1>
           <p class="subtitle">Sipariş almak için masaya tıkla</p>
         </div>
-        <div style="display:flex; gap:.5rem; flex-wrap:wrap;">
-          <button class="btn btn-outline" id="arrange-btn" onclick="toggleArrange()">⇄ Sırala</button>
-          <button class="btn btn-primary" onclick="addTable()">+ Masa Ekle</button>
-        </div>
       </div>
-
-      <div id="arrange-banner" class="arrange-banner" style="display:none">
-        <span>◀ ▶ oklarıyla masaları istediğin sıraya diz. Bitince <b>"✓ Bitti"</b>ye bas.</span>
-      </div>
-
       <input class="pick-search" type="search" placeholder="Masa ara" aria-label="Masa ara" id="table-search" oninput="renderGrid(lastTables)">
       <div class="filters" id="filters">
         <button class="filter-tab active" data-filter="all" onclick="setFilter('all', this)">Tümü</button>
@@ -586,13 +591,13 @@
         <button class="filter-tab" data-filter="empty" onclick="setFilter('empty', this)">Boş</button>
       </div>
 
-      <div class="grid" id="grid"></div>
+      <div class="floor-scroll"><div class="floor-grid" id="grid"></div></div>
       </div>
 
       <div id="view-menu" style="display:none">
         <div class="page-head">
           <div>
-            <h1>Menü Düzenle</h1>
+            <h1>Ürün Yönetimi</h1>
             <p class="subtitle">Değişiklikler kaydedince siteye anında yansır</p>
           </div>
           <button class="btn btn-primary" onclick="saveMenu()">💾 Kaydet</button>
@@ -670,24 +675,6 @@
     </div>
   </div>
 
-  <div class="overlay" id="add-overlay">
-    <div class="panel add-panel">
-      <div class="panel-head">
-        <h2>Yeni Masa</h2>
-        <button class="panel-close" onclick="closeAddTable()" title="Kapat" aria-label="Kapat">✕</button>
-      </div>
-      <div class="add-body">
-        <label class="add-label">Masa adı</label>
-        <input id="add-table-name" class="add-input" placeholder="örn. A1, Teras 2, Paket 1" autocomplete="off" />
-        <p class="add-hint">İpucu: aynı biçimi kullan (A1, A2… veya Masa 1, Masa 2…).</p>
-        <div class="add-actions">
-          <button class="btn btn-primary" onclick="confirmAddTable()">Masayı Ekle</button>
-          <button class="btn btn-outline" onclick="closeAddTable()">İptal</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <div class="overlay" id="pay-overlay">
     <div class="panel add-panel">
       <div class="panel-head">
@@ -741,7 +728,7 @@
     var currentTableId = null;
     var cart = []; // onaylanmamış (bekleyen) sipariş satırları
     var activeFilter = "all";
-    var arrangeMode = false;
+
     var pollTimer = null;
     var restaurant, accountId, stopped = false;
 
@@ -754,10 +741,6 @@
       return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
         return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
       });
-    }
-    function parsePrice(str) {
-      var digits = String(str).replace(/[^\d]/g, "");
-      return digits ? parseInt(digits, 10) : 0;
     }
     async function authHeaders() {
       var session = await RMAuth.getSession();
@@ -802,86 +785,12 @@
       } catch (e) { field("k-sync").textContent="Bağlantı kesildi. Liste güncel olmayabilir."; console.error(e); showToast("Hata: " + e.message); }
     }
 
-    function renderGrid(tables) {
-      var grid = document.getElementById("grid");
-      if (arrangeMode) {
-        var arr = tables || [];
-        grid.innerHTML = arr.map(function (t, i) {
-          return '<div class="table-tile arrange' + (t.order_id ? " occupied" : "") + '">' +
-            '<button class="mv" ' + (i === 0 ? "disabled" : "") + ' onclick="moveTable(\'' + t.id + '\', -1)" title="Öne al">◀</button>' +
-            '<span class="tile-name">' + esc(t.name) + "</span>" +
-            '<button class="mv" ' + (i === arr.length - 1 ? "disabled" : "") + ' onclick="moveTable(\'' + t.id + '\', 1)" title="Geri al">▶</button>' +
-            "</div>";
-        }).join("");
-        return;
-      }
-      var list = tables.filter(function (t) {
-        if (!fold(t.name).includes(fold(field("table-search").value.trim()))) return false;
-        if (activeFilter === "occupied") return !!t.order_id;
-        if (activeFilter === "empty") return !t.order_id;
-        return true;
-      });
-      if (!list.length) { grid.innerHTML = '<p class="grid-empty">Bu filtrede masa yok.</p>'; return; }
-      grid.innerHTML = list.map(function (t) {
-        var occupied = !!t.order_id;
-        var safeName = esc(t.name).replace(/'/g, "\\'");
-        return '<button class="table-tile' + (occupied ? " occupied" : "") + '" onclick="openTable(\'' + t.id + "', '" + safeName + '\')">' +
-          '<span class="tile-name">' + esc(t.name) + "</span>" +
-          (occupied ? '<span class="tile-total">₺' + t.total + "</span>" : '<span class="tile-empty">Boş</span>') +
-          "</button>";
-      }).join("");
-    }
-
     function setFilter(f, btn) {
       activeFilter = f;
       var tabs = document.querySelectorAll(".filter-tab");
       for (var i = 0; i < tabs.length; i++) tabs[i].classList.remove("active");
       btn.classList.add("active");
       renderGrid(lastTables);
-    }
-
-    function toggleArrange() {
-      arrangeMode = !arrangeMode;
-      var btn = document.getElementById("arrange-btn");
-      var banner = document.getElementById("arrange-banner");
-      var filters = document.getElementById("filters");
-      if (arrangeMode) {
-        if (pollTimer) clearInterval(pollTimer); // sıralarken poll durur
-        btn.textContent = "✓ Bitti";
-        btn.classList.remove("btn-outline"); btn.classList.add("btn-primary");
-        banner.style.display = "block";
-        filters.style.display = "none";
-      } else {
-        btn.textContent = "⇄ Sırala";
-        btn.classList.remove("btn-primary"); btn.classList.add("btn-outline");
-        banner.style.display = "none";
-        filters.style.display = "flex";
-        if (pollTimer) clearInterval(pollTimer);
-        pollTimer = setInterval(fetchTables, 5000);
-        fetchTables();
-      }
-      renderGrid(lastTables);
-    }
-
-    async function moveTable(id, dir) {
-      var ids = lastTables.map(function (t) { return t.id; });
-      var idx = ids.indexOf(id);
-      var j = idx + dir;
-      if (idx < 0 || j < 0 || j >= ids.length) return;
-      ids.splice(idx, 1);
-      ids.splice(j, 0, id);
-      // Anında yerelde uygula, sonra sunucuya kaydet
-      var map = {};
-      lastTables.forEach(function (t) { map[t.id] = t; });
-      lastTables = ids.map(function (x) { return map[x]; });
-      renderGrid(lastTables);
-      try {
-        var headers = await authHeaders();
-        var res = await panelFetch(API + "tables", { method: "PATCH", headers: headers, body: JSON.stringify({ order: ids }) });
-        if (!res.ok) throw new Error(await serverError(res, "Sıra kaydedilemedi"));
-      } catch (e) {
-        showToast("Hata: " + e.message);
-      }
     }
 
     function renderOrderSection(t) {
@@ -891,46 +800,38 @@
         ? items.map(function (i) {
             return '<li class="ord-row"><span class="ord-info">' + i.quantity + "x " + esc(i.name) +
               (i.note ? "<small>" + esc(i.note) + "</small>" : "") + "</span>" +
-              '<span class="ord-price">₺<input type="number" class="item-price-input" value="' + i.price +
-              '" min="0" title="Bu satırın fiyatı — menü değişmez" onchange="updateItemPrice(\'' + i.id + '\', this.value)" /></span>' +
+              '<span class="ord-price">' + money(i.price) + '</span>' +
               '<button class="ord-del" onclick="removeItem(\'' + i.id + '\')" title="Sil">✕</button></li>';
           }).join("")
         : '<li class="ord-empty">Henüz sipariş yok</li>';
       var total = (t && t.total) || 0;
-      var safeName = t ? esc(t.name).replace(/'/g, "\\'") : "";
-      return '<div class="ord-total-row"><span class="lbl">Toplam</span><span class="ord-total-amt">₺' + total + "</span></div>" +
+      return '<div class="ord-total-row"><span class="lbl">Toplam</span><span class="ord-total-amt">' + money(total) + "</span></div>" +
         '<ul class="ord-list">' + rows + "</ul>" +
         '<div class="ord-actions">' +
         (occupied ? '<button class="btn btn-danger btn-small" onclick="closeBill(\'' + t.id + '\')">Hesabı Kapat</button>' : "") +
         (occupied ? '<button class="btn btn-outline btn-small" onclick="printKitchen(\'' + t.id + '\')">🧾 Mutfak Fişi</button>' : "") +
         (occupied ? '<button class="btn btn-outline btn-small" onclick="printBill(\'' + t.id + '\')">🖨️ Adisyon Yazdır</button>' : "") +
-        '<button class="btn btn-outline btn-small" onclick="deleteTable(\'' + t.id + "', '" + safeName + '\')">Masayı Sil</button>' +
         "</div>";
     }
 
     function refreshOrderPanel() {
       if (!currentTableId) return;
-      var ae = document.activeElement;
-      if (ae && ae.classList && ae.classList.contains("item-price-input")) return;
       var t = lastTables.find(function (x) { return x.id === currentTableId; });
       document.getElementById("panel-order").innerHTML = renderOrderSection(t);
     }
 
     function renderMenu() {
-      var hint = '<input class="pick-search" type="search" aria-label="Ürün ara" placeholder="Ürün veya kategori ara" oninput="filterDishes(this.value)"><p class="panel-hint">💡 ₺ kutusundaki fiyatı bu siparişe özel değiştirebilirsin — menü fiyatı değişmez.</p>';
-      document.getElementById("panel-body").innerHTML = hint + menuCategories.map(function (cat, ci) {
-        var rows = (cat.items || []).map(function (item, ii) {
-          var qtyId = "qty_" + ci + "_" + ii, priceId = "price_" + ci + "_" + ii;
-          return '<div class="menu-pick-row">' +
-            '<span class="name">' + esc(item.name) + "</span>" +
-            '<span class="add-controls">' +
-            '<span class="pw">₺<input type="number" id="' + priceId + '" class="price-input" value="' + parsePrice(item.price) + '" min="0" /></span>' +
-            '<span class="pw">×<input type="number" id="' + qtyId + '" value="1" min="1" /></span>' +
-            '<button class="btn btn-primary btn-small add-btn" data-name="' + esc(item.name) +
-            '" data-priceid="' + priceId + '" data-qtyid="' + qtyId + '">Ekle</button>' +
-            "</span></div>";
+      const hint='<input class="pick-search" type="search" aria-label="Ürün ara" placeholder="Ürün veya kategori ara" oninput="filterDishes(this.value)">';
+      field("panel-body").innerHTML=hint+menuCategories.map((cat,ci)=>{
+        const rows=cat.items.map((item,ii)=>{
+          const id="qty_"+ci+"_"+ii;
+          return '<div class="menu-pick-row"><span class="name">'+esc(item.name)+'</span><span class="add-controls">'+
+            '<b class="fixed-price">'+esc(itemPrice(item))+'</b>'+
+            '<span class="pw">×<input aria-label="Adet" type="number" id="'+id+'" value="1" min="1" max="99"></span>'+
+            '<button class="btn btn-primary btn-small add-btn" data-ci="'+ci+'" data-ii="'+ii+'" data-qtyid="'+id+'"'+
+            (catalogPrice(item.price)===null?' disabled':'')+'>Ekle</button></span></div>';
         }).join("");
-        return '<div class="category"><h4>' + esc(cat.title) + "</h4>" + rows + "</div>";
+        return '<div class="category"><h4>'+esc(cat.title)+'</h4>'+rows+'</div>';
       }).join("");
     }
 
@@ -977,6 +878,11 @@
 
     /* ---- Görünüm değiştirme (Masalar / Menü) ---- */
     function showView(v) {
+      if((v==="floor"||v==="menu")&&!ownerMode)return;
+      field("view-floor").style.display=v==="floor"?"block":"none";
+      field("view-list").style.display=v==="list"?"block":"none";
+      if(v==="floor")editFloor();
+      if(v==="list")readProducts();
       operationsView(v);
       field("view-kitchen").style.display = v === "kitchen" ? "block" : "none";
       document.getElementById("view-home").style.display = v === "home" ? "block" : "none";
@@ -1292,20 +1198,13 @@
     document.getElementById("panel-body").addEventListener("click", function (e) {
       var btn = e.target.closest(".add-btn");
       if (!btn) return;
-      addItem(btn.dataset.name, btn.dataset.priceid, btn.dataset.qtyid);
+      addItem(menuCategories[btn.dataset.ci].items[btn.dataset.ii],btn.dataset.qtyid);
     });
     document.getElementById("overlay").addEventListener("click", function (e) {
       if (e.target === this) closePanel();
     });
-    document.getElementById("add-overlay").addEventListener("click", function (e) {
-      if (e.target === this) closeAddTable();
-    });
     document.getElementById("pay-overlay").addEventListener("click", function (e) {
       if (e.target === this) closePayModal();
-    });
-    document.getElementById("add-table-name").addEventListener("keydown", function (e) {
-      if (e.key === "Enter") confirmAddTable();
-      if (e.key === "Escape") closeAddTable();
     });
     document.getElementById("cari-name").addEventListener("keydown", function (e) {
       if (e.key === "Enter") doCloseBill("cari");
@@ -1315,16 +1214,16 @@
     });
 
     /* ---- Sepet (bekleyen / onaylanmamış siparişler) ---- */
-    function addItem(name, priceInputId, qtyInputId) {
-      var price = parseInt(document.getElementById(priceInputId).value, 10);
-      if (isNaN(price) || price < 0) price = 0;
-      var qty = parseInt(document.getElementById(qtyInputId).value, 10) || 1;
-      if (qty < 1) qty = 1;
-      var existing = cart.find(function (c) { return c.name === name && c.price === price; });
-      if (existing) existing.quantity += qty;
-      else cart.push({ name: name, price: price, quantity: qty });
+    function addItem(item,qtyId){
+      const qty=field(qtyId).valueAsNumber,price=catalogPrice(item.price);
+      const existing=cart.find(c=>c.id===item.id);
+      if(price===null||!item.id)return showToast("Ürün bilgisi eksik. Menüyü yenileyin.");
+      if(!Number.isInteger(qty)||qty<1||qty+(existing?.quantity||0)>99)return showToast("Adet 1–99 arasında olmalı.");
+      if(existing)existing.quantity+=qty;
+      else cart.push({id:item.id,name:item.name,price,quantity:qty});
+      field(qtyId).value="1";
       renderCart();
-      showToast(name + " sepete eklendi");
+      showToast(item.name+" sepete eklendi");
     }
 
     function removeFromCart(idx) {
@@ -1334,6 +1233,7 @@
 
     function cartQty(idx, delta) {
       if (!cart[idx]) return;
+      if(cart[idx].quantity+delta>99)return;
       cart[idx].quantity += delta;
       if (cart[idx].quantity < 1) cart.splice(idx, 1); // 0'a inince sepetten çıkar
       renderCart();
@@ -1351,12 +1251,12 @@
             '<button class="qbtn" onclick="cartQty(' + i + ',1)" title="Artır">+</button>' +
           "</span>" +
           '<span class="ci">' + esc(c.name) + "</span>" +
-          '<span class="cp">₺' + (c.price * c.quantity) + "</span>" +
+          '<span class="cp">' + money(c.price * c.quantity) + "</span>" +
           '<button class="cart-x" onclick="removeFromCart(' + i + ')" title="Sepetten çıkar">✕</button></li>';
       }).join("");
       el.innerHTML =
         '<div class="cart-box">' +
-        '<div class="cart-head"><span class="lbl">🛒 Bekleyen (onaylanmamış)</span><span class="cart-total">₺' + total + "</span></div>" +
+        '<div class="cart-head"><span class="lbl">🛒 Bekleyen (onaylanmamış)</span><span class="cart-total">' + money(total) + "</span></div>" +
         '<ul class="cart-list">' + rows + "</ul>" +
         '<div class="cart-actions">' +
         '<button class="btn btn-primary btn-small" onclick="confirmCart()">✓ Onayla ve Mutfağa Gönder</button>' +
@@ -1374,7 +1274,7 @@
     let sendingCart=false, cartAttempt;
     async function confirmCart() {
       if (!cart.length || !currentTableId || sendingCart) return;
-      const table=currentTableId, items=cart.map(i=>({...i}));
+      const table=currentTableId, items=cart.map(i=>({id:i.id,quantity:i.quantity,cents:Math.round(i.price*100)}));
       const signature=JSON.stringify({table,items});
       if(cartAttempt?.signature!==signature)cartAttempt={signature,id:crypto.randomUUID()};
       sendingCart=true;
@@ -1462,20 +1362,6 @@
         '<div class="row tot"><span class="n">TOPLAM</span><span>₺' + (t.total || 0) + "</span></div>" +
         '<div class="c muted" style="margin-top:6px">Teşekkür ederiz · Afiyet olsun</div>'
       );
-    }
-
-    async function updateItemPrice(itemId, value) {
-      var price = parseInt(value, 10);
-      if (isNaN(price) || price < 0) price = 0;
-      try {
-        var headers = await authHeaders();
-        var res = await panelFetch(API + "order-items?id=" + encodeURIComponent(itemId), {
-          method: "PATCH", headers: headers, body: JSON.stringify({ price: price }),
-        });
-        if (!res.ok) throw new Error(await serverError(res, "Fiyat güncellenemedi"));
-        showToast("Fiyat güncellendi: ₺" + price);
-        fetchTables();
-      } catch (e) { showToast("Hata: " + e.message); }
     }
 
     async function removeItem(itemId) {
@@ -1593,42 +1479,6 @@
       } catch (e) { showToast("Hata: " + e.message); }
     }
 
-    async function deleteTable(tableId, tableName) {
-      if (!confirm('"' + tableName + '" masasını tamamen silmek istediğinize emin misiniz?\nAçık sipariş varsa o da silinir.')) return;
-      try {
-        var headers = await authHeaders();
-        var res = await panelFetch(API + "tables?id=" + encodeURIComponent(tableId), { method: "DELETE", headers: headers });
-        if (!res.ok) throw new Error(await serverError(res, "Masa silinemedi"));
-        showToast(tableName + " silindi");
-        closePanel();
-        fetchTables();
-      } catch (e) { showToast("Hata: " + e.message); }
-    }
-
-    function addTable() {
-      var inp = document.getElementById("add-table-name");
-      inp.value = "";
-      document.getElementById("add-overlay").classList.add("open");
-      setTimeout(function () { inp.focus(); }, 50);
-    }
-    function closeAddTable() {
-      document.getElementById("add-overlay").classList.remove("open");
-    }
-    async function confirmAddTable() {
-      var name = document.getElementById("add-table-name").value.trim();
-      if (!name) { showToast("Masa adı gerekli"); return; }
-      try {
-        var headers = await authHeaders();
-        var res = await panelFetch(API + "tables", {
-          method: "POST", headers: headers, body: JSON.stringify({ name: name }),
-        });
-        if (!res.ok) throw new Error(await serverError(res, "Masa eklenemedi"));
-        showToast(name + " eklendi");
-        closeAddTable();
-        fetchTables();
-      } catch (e) { showToast("Hata: " + e.message); }
-    }
-
     function startApp() {
       document.getElementById("login-gate").style.display = "none";
       document.getElementById("app").style.display = "block";
@@ -1656,6 +1506,7 @@
         if (!data.restaurant) return location.replace("/onboarding.html");
         restaurant = data.restaurant;
         setupOperations(data.role);
+        setupFloor();
         document.getElementById("public-menu").href = "/r/" + encodeURIComponent(restaurant.slug);
         document.title = restaurant.name + " · Yönetim";
         document.getElementById("restaurant-name").textContent = restaurant.name;

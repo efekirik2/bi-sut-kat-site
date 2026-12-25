@@ -4,11 +4,7 @@ const uuid=x=>typeof x==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{1
 const invalid=()=>json(400,{error:"Bilgileri kontrol edin."});
 const missing=()=>json(404,{error:"Masa veya istek bulunamadı."});
 const label=(v,n)=>typeof v==="string"?v.trim().slice(0,n):"";
-function price(s){
-  let n=String(s).replace(/\s/g,"").replace(/^(?:₺|TL)|(?:₺|TL)$/gi,"");
-  if(/^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/.test(n)) n=n.replaceAll(".","");
-  return /^\d+(?:[.,]\d{1,2})?$/.test(n)?Number(n.replace(",",".")):null;
-}
+const price=require("../../assets/catalog-price");
 async function ticket(rid,table,b,items=[]){
   const state=await sb("/rpc/handle_ticket",{method:"POST",body:JSON.stringify({
     p_rid:rid,p_table:table,p_id:b.id,p_action:b.action,p_items:items,p_note:label(b.note,160)
@@ -22,7 +18,7 @@ function validCart(items){
 }
 async function guest(b){
   if(!uuid(b.key)||!/^([a-z0-9-]{1,80})$/.test(b.slug))return missing();
-  const [t]=await sb("/tables?qr_key=eq."+b.key+"&select=id,name,restaurant_id,restaurants!inner(slug)&restaurants.slug=eq."+b.slug);
+  const [t]=await sb("/tables?qr_key=eq."+b.key+"&in_service=eq.true&select=id,name,restaurant_id,restaurants!inner(slug)&restaurants.slug=eq."+b.slug);
   if(!t)return missing();
   const rid=t.restaurant_id;
   if(b.action==="identify")return json(200,{name:t.name});
@@ -33,6 +29,9 @@ async function guest(b){
   }
   if(b.action==="waiter")return ticket(rid,t.id,b);
   if(b.action!=="order"||!validCart(b.items))return invalid();
+  return catalogTicket(rid,t.id,b);
+}
+async function catalogTicket(rid,table,b){
   const rows=(await Promise.all(["menu_items","featured_dishes"].map(table=>
     sb("/"+table+"?restaurant_id=eq."+rid+"&select=id,name,price")))).flat();
   const items=[];
@@ -43,7 +42,7 @@ async function guest(b){
       return json(409,{error:"Menü değişti. Sayfayı yenileyip yeniden seçin."});
     items.push({name:product.name,price:amount,quantity:line.quantity});
   }
-  return ticket(rid,t.id,b,items);
+  return ticket(rid,table,b,items);
 }
 const panel=withRestaurant(async(event,rid,role)=>{
   const b=event.payload;
@@ -52,8 +51,10 @@ const panel=withRestaurant(async(event,rid,role)=>{
   if(["approved","rejected","staff"].includes(b.action)){
     if(!uuid(b.table)||!uuid(b.id))return invalid();
     if(b.action!=="staff")return ticket(rid,b.table,b);
-    if(!validCart(b.items)||!b.items.every(i=>label(i.name,200)&&Number.isFinite(i.price)&&i.price>=0))return invalid();
-    return ticket(rid,b.table,b,b.items);
+    if(!validCart(b.items))return invalid();
+    const [table]=await sb("/tables"+scope+"&in_service=eq.true&id=eq."+b.table+"&select=id");
+    if(!table)return missing();
+    return catalogTicket(rid,b.table,b);
   }
   if(role!=="owner")return json(403,{error:"İşletme sahibi yetkisi gerekiyor."});
   if(["payroll","addEmployee","employeeStatus","addEntry","removeEntry"].includes(b.action))return personnel(rid,b);
